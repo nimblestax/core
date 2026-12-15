@@ -47,8 +47,8 @@ def failures(project: Path) -> list[dict]:
 @pytest.mark.parametrize(
     ("old", "new", "field"),
     [
-        ("version: 3\n", 'version: "2"\n', "version"),
-        ("version: 3\n", "version: true\n", "version"),
+        ("version: 1\n", 'version: "1"\n', "version"),
+        ("version: 1\n", "version: true\n", "version"),
         ("domains:\n", "colour: blue\ndomains:\n", "colour"),
         ("    models: [gold]\n", "    models: gold\n", "naming.layers.models"),
         ("  style: system-and-domain-catalogs\n", "  style: 7\n", "naming.style"),
@@ -100,6 +100,23 @@ def test_the_text_schema_lists_every_field_with_its_description():
     assert "domains (required)" in result.stdout
 
 
+def test_init_writes_version_1_of_the_platform_kind(project: Path):
+    text = (project / PLATFORM).read_text()
+
+    assert yaml.safe_load(text)["version"] == 1
+    assert "schemas/platform.v1.json" in text.splitlines()[0]
+
+
+@pytest.mark.parametrize("version", [2, 3])
+def test_a_contract_at_a_version_past_1_fails_with_nsx104(project: Path, version: int):
+    edit(project, "version: 1\n", f"version: {version}\n")
+
+    [diagnostic] = failures(project)
+
+    assert diagnostic["rule"] == "NSX104"
+    assert diagnostic["file"] == PLATFORM
+
+
 def test_a_valid_contract_loads_with_its_layers_and_hosts(project: Path):
     loaded = load(project)
 
@@ -117,76 +134,28 @@ def test_a_repeated_domain_names_the_field(project: Path):
     assert "sales" in diagnostic["message"]
 
 
-class PlatformV4(BaseModel):
+class PlatformV2(BaseModel):
     """A stand-in next version that renames `name` to `project`."""
 
     model_config = platform.STRICT
 
     kind: Literal["platform"]
-    version: Literal[4]
+    version: Literal[2]
     project: str
 
 
-def upgrade_to_v4(old: platform.PlatformV3) -> PlatformV4:
-    return PlatformV4(kind="platform", version=4, project=old.name)
+def upgrade_to_v2(old: platform.Platform) -> PlatformV2:
+    return PlatformV2(kind="platform", version=2, project=old.name)
 
 
-VERSION_1 = (
-    "kind: platform\nversion: 1\nname: shop\nenvironments:\n  dev:\n"
-    "    host: https://dev.example.com\n"
-    'naming:\n  catalog: "{env}_{domain}"\n  schema: "{layer}"\n'
-    "  layers:\n    sources: [bronze, silver]\n    models: [gold]\ndomains:\n  - sales\n"
-)
-
-
-VERSION_2 = (
-    "kind: platform\nversion: 2\nname: shop\nenvironments:\n  dev:\n"
-    "    host: https://dev.example.com\n    role: development\n"
-    "naming:\n  style: domain-catalogs\n  layers:\n    models: [gold]\ndomains:\n  - sales\n"
-)
-
-
-@pytest.mark.parametrize("written", [1, 2, 3])
-def test_a_contract_is_upgraded_through_every_step_to_the_latest_version(
-    project: Path, monkeypatch, written: int
-):
-    versions = {1: platform.PlatformV1, 2: platform.PlatformV2, 3: platform.PlatformV3}
-    monkeypatch.setattr(platform, "VERSIONS", {**versions, 4: PlatformV4})
-    monkeypatch.setattr(
-        platform,
-        "UPGRADES",
-        {1: platform.upgrade_to_v2, 2: platform.upgrade_to_v3, 3: upgrade_to_v4},
-    )
-    if written < 3:
-        (project / PLATFORM).write_text({1: VERSION_1, 2: VERSION_2}[written])
+def test_a_contract_is_upgraded_to_the_latest_version_when_there_is_one(project: Path, monkeypatch):
+    monkeypatch.setattr(platform, "VERSIONS", {**platform.VERSIONS, 2: PlatformV2})
+    monkeypatch.setattr(platform, "UPGRADES", {1: upgrade_to_v2})
     name = yaml.safe_load((project / PLATFORM).read_text())["name"]
 
-    upgraded = config.load(project, project / PLATFORM, platform.KIND, PlatformV4)
+    upgraded = config.load(project, project / PLATFORM, platform.KIND, PlatformV2)
 
-    assert upgraded == PlatformV4(kind="platform", version=4, project=name)
-
-
-@pytest.mark.parametrize(
-    ("new", "field"),
-    [
-        ('  catalog: "{env}_{team}"', "naming.catalog"),
-        ('  catalog: "{env}_{0}"', "naming.catalog"),
-        ('  catalog: "{env}_{domain"', "naming.catalog"),
-        ('  schema: "{layer}_}"', "naming.schema"),
-        ('  schema: "{layer!r}"', "naming.schema"),
-    ],
-)
-def test_a_version_1_pattern_with_anything_but_known_placeholders_fails_with_a_nsx106(
-    project: Path, new: str, field: str
-):
-    old = '  catalog: "{env}_{domain}"' if "catalog" in new else '  schema: "{layer}"'
-    (project / PLATFORM).write_text(VERSION_1.replace(old, new))
-
-    [diagnostic] = failures(project)
-
-    assert diagnostic["rule"] == "NSX106"
-    assert diagnostic["message"].startswith(f"{field}: ")
-    assert "{env}, {domain} and {layer}" in diagnostic["message"]
+    assert upgraded == PlatformV2(kind="platform", version=2, project=name)
 
 
 def test_a_project_with_no_domains_compiles_to_a_package_with_no_pipelines(project: Path):

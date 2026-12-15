@@ -1,7 +1,7 @@
 """Generated output for a project in version 1 of every Kind, pinned byte for byte.
 
-Each new version of a Kind is upgraded in memory before any stage sees it, and an upgrade must give
-the same generated output. These files are what version 1 generates, so they must never change.
+A change that isn't meant to change generated code must leave these files alone. Once a Kind has a
+second version, each upgrade must give the same output too.
 """
 
 import shutil

@@ -40,28 +40,6 @@ def example(style: str) -> tuple[str, str]:
     return logical_name(style, orders), real_name(style, "prod", orders)
 
 
-def style_for(catalog: str, schema: str) -> str | None:
-    """The Naming Style with exactly these patterns, if there is one."""
-    for style, patterns in NAMING_STYLES.items():
-        if patterns == (catalog, schema):
-            return style
-    return None
-
-
-def closest_style(catalog: str, schema: str) -> str:
-    """The style that puts the most placeholders where these patterns do, the first on a tie."""
-
-    def shared(style: str) -> int:
-        style_catalog, style_schema = NAMING_STYLES[style]
-        return sum(
-            (placeholder in catalog and placeholder in style_catalog)
-            + (placeholder in schema and placeholder in style_schema)
-            for placeholder in ("{env}", "{domain}", "{layer}")
-        )
-
-    return max(NAMING_STYLES, key=shared)
-
-
 @dataclass(frozen=True)
 class Table:
     """A table, by its Domain, its Layer and its own name. Always lowercase, because Databricks

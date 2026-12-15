@@ -5,14 +5,14 @@ generated: true
 nimblestax_version: 0.1.0
 ---
 
-A file with `kind: platform`, at version 3. `nsx schema platform` prints the same fields from the Nimblestax you installed.
+A file with `kind: platform`, at version 1. `nsx schema platform` prints the same fields from the Nimblestax you installed.
 
 ## Fields
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `kind` | `platform` | yes |  | The Kind of this file. |
-| `version` | `3` | yes |  | The schema version of this Kind. |
+| `version` | `1` | yes |  | The schema version of this Kind. |
 | `name` | string | yes |  | The project's name. |
 | `environments` | map of name to object | yes |  | Settings per Environment. |
 | `environments.<name>.host` | string | no | `null` | Workspace URL. Required on the Development Environment; every other Environment uses its host unless it sets its own. |

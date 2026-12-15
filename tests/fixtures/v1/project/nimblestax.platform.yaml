@@ -4,13 +4,13 @@ name: pinned_v1
 environments:
   dev:
     host: https://dev.example.cloud.databricks.com
+    role: development
   prod:
     host: https://prod.example.cloud.databricks.com
+    role: production
 naming:
-  catalog: "{env}_{domain}"
-  schema: "{layer}"
+  style: system-and-domain-catalogs
   layers:
-    sources: [bronze, silver]
     models: [gold]
 domains:
   - sales

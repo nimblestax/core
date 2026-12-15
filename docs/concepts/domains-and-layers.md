@@ -36,7 +36,7 @@ Every source makes two tables, in two layers that are always called `bronze` and
 - Bronze keeps rows as they landed. Only its own silver reads it.
 - Silver is typed, deduplicated by key, and checked against [expectations](expectations.md). Gold models read silver.
 
-Nimblestax decides what each of these layers does, so you can't rename them, add a third or remove one. If you need another step after silver, add a model layer. `nimblestax.platform.yaml` has no field for them. A version 1 file, written by an older Nimblestax, may still list them as `sources: [bronze, silver]`, which is accepted. Any other value fails with [`NSX125`](../reference/rules/nsx125.md).
+Nimblestax decides what each of these layers does, so you can't rename them, add a third or remove one. If you need another step after silver, add a model layer. `nimblestax.platform.yaml` has no field for them.
 
 Seeds sit in silver too.
 

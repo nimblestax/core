@@ -277,7 +277,6 @@ REGISTERED_RULES = {
     "NSX122": "dev-host-missing",
     "NSX123": "two-default-environments",
     "NSX124": "naming-patterns-not-supported",
-    "NSX125": "source-layers-fixed",
     "NSX126": "model-layer-named-like-a-source-layer",
     "NSX127": "model-outside-a-layer",
     "NSX129": "skill-version-drift",
@@ -336,8 +335,12 @@ REGISTERED_RULES = {
 }
 
 
-# Removed before any release, so no project ever saw them. Their IDs are still never reused.
-RETIRED_RULES = {"NSX128": "production-shares-a-workspace"}
+# Removed before the launch, so only our own projects ever saw them. Their IDs are still never
+# reused.
+RETIRED_RULES = {
+    "NSX125": "source-layers-fixed",
+    "NSX128": "production-shares-a-workspace",
+}
 
 
 def test_no_rule_id_is_removed_reused_or_changes_meaning():
@@ -437,12 +440,6 @@ INVALID_PROJECTS = {
         "    role: development\n    default: true\n  prod:\n    default: true\n",
     ),
     "NSX124": replacing(PLATFORM, "  style: system-and-domain-catalogs\n", '  catalog: "{env}"\n'),
-    "NSX125": lambda project: (project / PLATFORM).write_text(
-        "kind: platform\nversion: 1\nname: shop\nenvironments:\n  dev:\n"
-        f"    host: {PLACEHOLDER_HOST}\n"
-        'naming:\n  catalog: "{env}_{domain}"\n  schema: "{layer}"\n'
-        "  layers:\n    sources: [bronze, curated]\n    models: [gold]\ndomains:\n  - sales\n"
-    ),
     "NSX126": replacing(PLATFORM, "models: [gold]", "models: [gold, silver]"),
     "NSX127": lambda project: (project / "domains/sales/models/x.sql").write_text("SELECT 1"),
     "NSX130": replacing(PLATFORM, "    role: development\n", ""),

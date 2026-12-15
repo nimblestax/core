@@ -70,36 +70,16 @@ def test_a_loop_across_model_layers_fails_with_nsx208(project: Path):
     assert "sales.gold.a → sales.marts.b → sales.gold.a" in failure["message"]
 
 
-def write_version_1_contract(project: Path, sources: str) -> None:
-    """`nimblestax.platform.yaml` at version 1, with its own `naming.layers.sources`."""
-    (project / PLATFORM).write_text(
-        "kind: platform\nversion: 1\nname: shop\nenvironments:\n  dev:\n"
-        "    host: https://your-workspace.cloud.databricks.com\n"
-        'naming:\n  catalog: "{env}_{domain}"\n  schema: "{layer}"\n'
-        f"  layers:\n    sources: {sources}\n    models: [gold]\ndomains:\n  - sales\n"
+def test_a_contract_that_lists_source_layers_fails_naming_the_field(project: Path):
+    path = project / PLATFORM
+    path.write_text(
+        path.read_text().replace("  layers:\n", "  layers:\n    sources: [bronze, silver]\n")
     )
-
-
-@pytest.mark.parametrize(
-    "layers", ["[bronze, curated]", "[bronze, silver, curated]", "[silver, bronze]"]
-)
-def test_source_layers_other_than_bronze_and_silver_fail_and_point_to_a_model_layer(
-    project: Path, layers: str
-):
-    write_version_1_contract(project, layers)
 
     [failure] = diagnostics(project)
 
-    assert failure["rule"] == "NSX125"
-    assert failure["file"] == PLATFORM
-    assert "bronze and silver" in failure["message"]
-    assert "naming.layers.models" in failure["fix"]
-
-
-def test_source_layers_written_as_bronze_and_silver_still_pass(project: Path):
-    write_version_1_contract(project, "[bronze, silver]")
-
-    passes(project)
+    assert failure["rule"] == "NSX106"
+    assert failure["message"].startswith("naming.layers.sources: ")
 
 
 def test_init_no_longer_writes_source_layers(project: Path):

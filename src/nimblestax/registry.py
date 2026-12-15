@@ -61,7 +61,7 @@ RECOVERY_GUIDE = "[Recover from a failed refresh](../../guides/recover-from-a-fa
 COUNTRIES_CONFIG = "kind: seed\nversion: 1\nfile: countries.csv\ncolumns:\n  code: STRING\n"
 # `nimblestax.platform.yaml` as `nsx init` writes it, up to `domains`, for examples that add one.
 PLATFORM_HEAD = (
-    "kind: platform\nversion: 3\nname: shop\nenvironments:\n  dev:\n"
+    "kind: platform\nversion: 1\nname: shop\nenvironments:\n  dev:\n"
     "    host: https://your-workspace.cloud.databricks.com\n    role: development\n"
     "naming:\n  style: system-and-domain-catalogs\n  layers:\n    models: [gold]\n"
 )
@@ -428,14 +428,12 @@ RULES = {
     ),
     "NSX124": Rule(
         "naming-patterns-not-supported",
-        checks="`nimblestax.platform.yaml` sets `catalog` and `schema` patterns that aren't a"
-        " Naming Style, or sets any patterns at version 2 or later, which take only"
-        " `naming.style`.",
+        checks="`nimblestax.platform.yaml` sets `catalog` and `schema` patterns, and `naming` takes"
+        " only a Naming Style.",
         why="Each Naming Style is a layout Nimblestax tests end to end. A pattern of your own can"
         " go wrong in ways a style can't: dev and prod can write to one table, every Domain's"
         " silver can land in one schema, and two Domains joined with their Layers can give the"
-        " same schema name. Nimblestax reads a version 1 file's patterns as the style they match,"
-        " and has no way yet to check patterns that match none.",
+        " same schema name. Nimblestax has no way yet to check patterns of your own.",
         example=Example(
             {
                 "nimblestax.platform.yaml": PLATFORM_HEAD.replace(
@@ -446,31 +444,9 @@ RULES = {
             }
         ),
         fix="Replace `catalog` and `schema` with `style`, set to `system-and-domain-catalogs`,"
-        " `layer-catalogs` or `environment-catalogs`, and set `version: 3`. For a version 1"
-        " file, the diagnostic names the closest style. If the project is deployed, check"
-        " where the style puts each table first, because a new style moves them. If none of"
-        " the styles fits, see [When none of these fit]"
+        " `layer-catalogs` or `environment-catalogs`. If none of the styles fits, see [When none"
+        " of these fit]"
         "(../../concepts/naming.md#when-none-of-these-fit).",
-    ),
-    "NSX125": Rule(
-        "source-layers-fixed",
-        checks="A version 1 `nimblestax.platform.yaml` lists source Layers other than"
-        " `[bronze, silver]`.",
-        why="Every Source makes a bronze table and a silver table, and Nimblestax decides what each"
-        " one does: Expectations, quarantine and exported silver. Another name would only"
-        " relabel them, so the source Layers are always bronze and silver, and later versions"
-        " have no field for them.",
-        example=Example(
-            {
-                "nimblestax.platform.yaml": "kind: platform\nversion: 1\nname: shop\n"
-                "environments:\n  dev:\n    host: https://your-workspace.cloud.databricks.com\n"
-                'naming:\n  catalog: "{env}_{domain}"\n  schema: "{layer}"\n'
-                "  layers:\n    sources: [bronze, curated]\n    models: [gold]\n"
-                "domains:\n  - sales\n"
-            }
-        ),
-        fix="Remove `naming.layers.sources`, and set `version: 3` with `naming.style`. To add a"
-        " Layer, add it to `naming.layers.models`.",
     ),
     "NSX126": Rule(
         "model-layer-named-like-a-source-layer",
@@ -586,7 +562,7 @@ RULES = {
         " Environment with that name would share its target.",
         example=Example(
             files={
-                "nimblestax.platform.yaml": "kind: platform\nversion: 3\nname: shop\n"
+                "nimblestax.platform.yaml": "kind: platform\nversion: 1\nname: shop\n"
                 "environments:\n  dev:\n    host: https://shop.cloud.databricks.com\n"
                 "    role: development\n  preview: {}\n"
                 "naming:\n  style: system-and-domain-catalogs\n  layers:\n    models: [gold]\n"
@@ -835,7 +811,7 @@ RULES = {
         " there.",
         example=Example(
             files={
-                "nimblestax.platform.yaml": "kind: platform\nversion: 3\nname: shop\n"
+                "nimblestax.platform.yaml": "kind: platform\nversion: 1\nname: shop\n"
                 "environments:\n  dev:\n    host: https://shop.cloud.databricks.com\n"
                 "    role: development\ndevelopers: data-engineers\n"
                 "naming:\n  style: system-and-domain-catalogs\n  layers:\n    models: [gold]\n"
