@@ -253,7 +253,7 @@ def test_a_hint_does_not_hide_a_bad_read(project: Path):
     [failure] = failures(project)
 
     assert failure["rule"] == "NSX201"
-    assert "sales.silver.ordrs" in failure["message"]
+    assert failure["message"] == "`sales.silver` has no table `ordrs`."
 
 
 def test_broken_hint_syntax_is_ignored_like_any_hint(project: Path):
@@ -344,7 +344,11 @@ def test_a_typo_in_capitals_is_still_unresolved(project: Path):
     [failure] = failures(project)
 
     assert failure["rule"] == "NSX201"
-    assert "Sales.Silver.Ordrs" in failure["message"]
+    assert failure["message"] == "`sales.silver` has no table `ordrs`."
+    assert failure["fix"] == (
+        "Add a Source in `domains/sales/sources/` or a Seed in `domains/sales/seeds/` called"
+        " `ordrs`, or correct the name."
+    )
 
 
 def test_a_cte_body_reading_its_own_name_in_another_case_is_unresolved(project: Path):

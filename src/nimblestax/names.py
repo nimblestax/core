@@ -67,23 +67,28 @@ def real_name(style: str, env: str, table: Table, prefix: str = "") -> str:
 def logical_name(style: str, table: Table) -> str:
     """The table's real name without the Environment: `silver.sales.orders` under
     `layer-catalogs`, and `sales_silver.orders` under `environment-catalogs`."""
-    return ".".join((*_logical_prefix(style, table.domain, table.layer), table.entity))
+    return ".".join((*logical_prefix(style, table.domain, table.layer), table.entity))
 
 
 def logical_name_parts(style: str) -> int:
     """How many parts a Logical Name has under a style: three, or two under
     `environment-catalogs`."""
-    return len(_logical_prefix(style, "domain", "layer")) + 1
+    return len(logical_prefix(style, "domain", "layer")) + 1
 
 
-def _logical_prefix(style: str, domain: str, layer: str) -> tuple[str, ...]:
-    """The parts before the table's own name, built from the style's real-name patterns with
-    the Environment taken out, so a Logical Name and a real name can't drift apart."""
+def logical_prefix_patterns(style: str) -> tuple[str, ...]:
+    """The patterns of the parts before a table's own name: the style's real-name patterns with
+    the Environment taken out, such as `("{layer}", "{domain}")` under `layer-catalogs`."""
     catalog, schema = NAMING_STYLES[style]
-    parts = {"domain": domain, "layer": layer}
     without_env = catalog.removeprefix("{env}").removeprefix("_")
-    kept = (without_env, schema) if without_env else (schema,)
-    return tuple(pattern.format(**parts).lower() for pattern in kept)
+    return (without_env, schema) if without_env else (schema,)
+
+
+def logical_prefix(style: str, domain: str, layer: str) -> tuple[str, ...]:
+    """The parts before the table's own name, built from the style's real-name patterns, so a
+    Logical Name and a real name can't drift apart."""
+    parts = {"domain": domain, "layer": layer}
+    return tuple(pattern.format(**parts).lower() for pattern in logical_prefix_patterns(style))
 
 
 def placeholders(name: Table) -> str:
@@ -206,7 +211,7 @@ def table_named(
     *prefix, entity = (part.lower() for part in written)
     for domain in platform.domains:
         for layer in (*platform.source_layers, *platform.model_layers):
-            if tuple(prefix) == _logical_prefix(style, domain, layer):
+            if tuple(prefix) == logical_prefix(style, domain, layer):
                 return Table(domain, layer, entity)
     return None
 
@@ -214,6 +219,33 @@ def table_named(
 def other_styles(platform: Platform) -> list[str]:
     """Every Naming Style but the project's, in the order `nsx init` offers them."""
     return [style for style in NAMING_STYLES if style != platform.naming.style]
+
+
+def without_environment(platform: Platform, written: tuple[str, ...]) -> tuple[str, ...] | None:
+    """A real table name's Environment, and its Logical Name, read whether or not its parts are
+    declared: `prod_silver.sales.orders` is `prod` and `silver.sales.orders` under
+    `layer-catalogs`.
+
+    Only the three-part styles put the Environment in front of a declared name, so this reads
+    their first part as `<env>_<layer or domain>`: a declared Environment at its start, or else
+    a declared Layer or Domain at its end, the longest that matches.
+    """
+    catalog, _ = NAMING_STYLES[platform.naming.style]
+    after_env = catalog.removeprefix("{env}_")
+    if len(written) != 3 or after_env == catalog:
+        return None
+    layers = (*platform.source_layers, *platform.model_layers)
+    declared = platform.domains if after_env == "{domain}" else layers
+    first, *rest = (part.lower() for part in written)
+    for env in sorted((env.lower() for env in platform.hosts), key=len, reverse=True):
+        name = first.removeprefix(f"{env}_")
+        if name != first and name:
+            return (env, name, *rest)
+    for name in sorted((name.lower() for name in declared), key=len, reverse=True):
+        env = first.removesuffix(f"_{name}")
+        if env != first and env:
+            return (env, name, *rest)
+    return None
 
 
 def table_for_real_name(project: Project, written: tuple[str, ...]) -> Table | None:
