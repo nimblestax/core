@@ -93,14 +93,49 @@ def test_an_unknown_table_in_a_known_domain_and_layer_suggests_the_closest_one(
     assert failure["fix"] == f"Correct it to {prefix}.dim_date, the closest table there."
 
 
-def test_an_unknown_table_with_none_close_is_named_without_a_suggestion(tmp_path: Path):
+@pytest.mark.parametrize(
+    ("written", "fix"),
+    [
+        (
+            "silver.sales.customers",
+            "Add a Source in `domains/sales/sources/` or a Seed in `domains/sales/seeds/` called"
+            " `customers`, or correct the name.",
+        ),
+        (
+            "bronze.sales.customers",
+            "Add a Source in `domains/sales/sources/` called `customers`, or correct the name.",
+        ),
+        (
+            "gold.sales.customers",
+            "Add a Gold Model in `domains/sales/models/gold/` called `customers`, or correct the"
+            " name.",
+        ),
+    ],
+)
+def test_an_unknown_table_with_none_close_says_where_to_add_it(
+    tmp_path: Path, written: str, fix: str
+):
     project = init(tmp_path, "layer-catalogs")
 
-    failure = failure_reading(project, "silver.sales.customers")
+    failure = failure_reading(project, written)
 
-    assert failure["message"] == "`silver.sales` has no table `customers`."
+    prefix, entity = written.rsplit(".", 1)
+    assert failure["message"] == f"`{prefix}` has no table `{entity}`."
+    assert failure["fix"] == fix
+
+
+def test_a_name_whose_layer_and_domain_are_both_unknown_names_both(tmp_path: Path):
+    project = init(tmp_path, "layer-catalogs")
+
+    failure = failure_reading(project, "platinum.marketing.fct_leads")
+
+    assert failure["message"] == (
+        "`platinum` isn't a Layer in this project. Its Layers are bronze, silver and gold."
+        " `marketing` isn't a Domain in this project. Its only Domain is sales."
+    )
     assert failure["fix"] == (
-        "Declare a Source, Seed or Gold Model called `customers` there, or correct the name."
+        "Correct the Layer, or add it to `naming.layers.models` in the Platform Contract."
+        " Correct the Domain, or add it to `domains:` in the Platform Contract."
     )
 
 

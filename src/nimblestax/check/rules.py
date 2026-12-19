@@ -4,6 +4,9 @@ import difflib
 
 from nimblestax import names, sql
 from nimblestax.diagnostics import Diagnostic, error
+from nimblestax.kinds import model as model_kind
+from nimblestax.kinds import seed as seed_kind
+from nimblestax.kinds import source as source_kind
 from nimblestax.kinds.model import Model, References
 from nimblestax.kinds.platform import SHARED_DOMAIN
 from nimblestax.kinds.seed import Seed
@@ -372,20 +375,24 @@ def _unresolved(
     }
     *prefix, _ = (part.lower() for part in read)
     if pairing := names.table_named(platform, read):
-        return _no_such_table(known, file, written, ".".join(prefix), pairing)
+        return _no_such_table(project, known, file, written, ".".join(prefix), pairing)
     patterns = names.logical_prefix_patterns(platform.naming.style)
-    for pattern, part in zip(patterns, prefix, strict=True):
-        if pattern not in declared:
-            continue
-        noun, valid, fix = declared[pattern]
-        if part not in valid:
-            return error(
-                "NSX201",
-                file,
-                f"`{part}` isn't a {noun} in this project. Its {_listed(noun, valid)}.",
-                fix,
-                written.line,
-            )
+    unknown = [
+        (part, *declared[pattern])
+        for pattern, part in zip(patterns, prefix, strict=True)
+        if pattern in declared and part not in declared[pattern][1]
+    ]
+    if unknown:
+        return error(
+            "NSX201",
+            file,
+            " ".join(
+                f"`{part}` isn't a {noun} in this project. Its {_listed(noun, valid)}."
+                for part, noun, valid, _ in unknown
+            ),
+            " ".join(fix for *_, fix in unknown),
+            written.line,
+        )
     # A part that holds both, as `{domain}_{layer}` does, is never split at an underscore to
     # guess which half is wrong: the message lists the prefixes the project has instead.
     pairings = [
@@ -405,17 +412,28 @@ def _unresolved(
 
 
 def _no_such_table(
-    known: set[Table], file: str, written: sql.Found, prefix: str, read: Table
+    project: Project, known: set[Table], file: str, written: sql.Found, prefix: str, read: Table
 ) -> Diagnostic:
     there = [t.entity for t in known if (t.domain, t.layer) == (read.domain, read.layer)]
-    if closest := difflib.get_close_matches(read.entity, there, n=1):
+    # Close enough to be a typo, such as `ordrs` for `orders`, but not `customers` for
+    # `fct_orders`, which the default cutoff of 0.6 would offer.
+    if closest := difflib.get_close_matches(read.entity, there, n=1, cutoff=0.8):
         fix = f"Correct it to {prefix}.{closest[0]}, the closest table there."
     else:
-        fix = (
-            f"Declare a Source, Seed or Gold Model called `{read.entity}` there, or correct the"
-            " name."
-        )
+        fix = f"Add {_makers(project, read)} called `{read.entity}`, or correct the name."
     return error("NSX201", file, f"`{prefix}` has no table `{read.entity}`.", fix, written.line)
+
+
+def _makers(project: Project, table: Table) -> str:
+    """What makes a table in a Layer, and the folder it goes in."""
+    bronze, silver = (layer.lower() for layer in project.platform.source_layers)
+    domain = f"domains/{table.domain}"
+    source = f"a Source in `{domain}/{source_kind.FOLDER}/`"
+    if table.layer == bronze:
+        return source
+    if table.layer == silver:
+        return f"{source} or a Seed in `{domain}/{seed_kind.FOLDER}/`"
+    return f"a Gold Model in `{domain}/{model_kind.FOLDER}/{table.layer}/`"
 
 
 def _listed(noun: str, items: list[str]) -> str:
