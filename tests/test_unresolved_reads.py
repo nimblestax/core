@@ -203,3 +203,26 @@ def test_a_real_name_with_an_unknown_domain_names_the_domain(tmp_path: Path):
         "Use its Logical Name, silver.finance.orders, so the same SQL works in every"
         " Environment. Correct the Domain, or add it to `domains:` in the Platform Contract."
     )
+
+
+def test_a_real_name_in_a_declared_environment_with_an_unknown_domain_is_read_from_the_front(
+    tmp_path: Path,
+):
+    project = init(tmp_path, "system-and-domain-catalogs")
+
+    failure = failure_reading(project, "dev_marketing.silver.orders", rule="NSX205")
+
+    assert failure["message"] == (
+        "dev_marketing.silver.orders is a real table name, which names one Environment."
+        " `marketing` isn't a Domain in this project. Its only Domain is sales."
+    )
+
+
+def test_a_domain_starting_with_an_environments_name_is_still_read_as_a_logical_name(
+    tmp_path: Path,
+):
+    project = init(tmp_path, "system-and-domain-catalogs", domains=("dev_tools",))
+
+    failure = failure_reading(project, "dev_tools.silver.events")
+
+    assert failure["message"] == "`dev_tools.silver` has no table `events`."

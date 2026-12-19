@@ -227,7 +227,8 @@ def without_environment(platform: Platform, written: tuple[str, ...]) -> tuple[s
     `layer-catalogs`.
 
     Only the three-part styles put the Environment in front of a declared name, so this reads
-    their first part as `<env>_<layer or domain>`, matching the longest declared one at its end.
+    their first part as `<env>_<layer or domain>`: a declared Environment at its start, or else
+    a declared Layer or Domain at its end, the longest that matches.
     """
     catalog, _ = NAMING_STYLES[platform.naming.style]
     after_env = catalog.removeprefix("{env}_")
@@ -236,6 +237,10 @@ def without_environment(platform: Platform, written: tuple[str, ...]) -> tuple[s
     layers = (*platform.source_layers, *platform.model_layers)
     declared = platform.domains if after_env == "{domain}" else layers
     first, *rest = (part.lower() for part in written)
+    for env in sorted((env.lower() for env in platform.hosts), key=len, reverse=True):
+        name = first.removeprefix(f"{env}_")
+        if name != first and name:
+            return (env, name, *rest)
     for name in sorted((name.lower() for name in declared), key=len, reverse=True):
         env = first.removesuffix(f"_{name}")
         if env != first and env:

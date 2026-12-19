@@ -72,7 +72,9 @@ def _reads(project: Project, known: set[Table], file: str, query: sql.Query):
             diagnostics.append(_real_name(project, file, written, real))
         elif real:
             diagnostics.append(_real_name_of_no_table(project, file, written, real))
-        elif split := names.without_environment(project.platform, read):
+        elif not names.table_named(project.platform, read) and (
+            split := names.without_environment(project.platform, read)
+        ):
             diagnostics.append(_real_name_of_unknown_parts(project, known, file, written, split))
         elif in_other_style := _in_other_style(project, known, read):
             diagnostics.append(_other_styles_shape(project, file, written, *in_other_style))
