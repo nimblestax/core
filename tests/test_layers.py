@@ -121,6 +121,18 @@ def test_a_domain_named_like_a_layer_fails_naming_both(project: Path, domain: st
     assert ("naming.layers.models" in failure["fix"]) == (layer not in {"bronze", "silver"})
 
 
+def test_every_domain_named_like_a_layer_is_named_at_once(project: Path):
+    add_domain(project, "gold")
+    add_domain(project, "silver")
+
+    [failure] = diagnostics(project)
+
+    assert failure["rule"] == "NSX134"
+    # In the order `domains` lists them: `add_domain` puts each one straight after `sales`.
+    assert "`silver` and `gold` are Layers, so they can't also be Domains" in failure["message"]
+    assert "Rename each of these Domains" in failure["fix"]
+
+
 def test_a_model_layer_named_like_a_domain_can_be_fixed_by_renaming_either(project: Path):
     set_model_layers(project, "gold", "sales")
 
