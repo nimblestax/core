@@ -572,6 +572,22 @@ RULES = {
         ),
         fix="Rename the Environment, such as to `staging`.",
     ),
+    "NSX134": Rule(
+        "domain-named-like-a-layer",
+        checks="A Domain in `domains` has the name of a source Layer, `bronze` or `silver`, or of"
+        " a model Layer in `naming.layers.models`, in any case.",
+        why="Nimblestax finds the Domain and the Layer in a Logical Name by looking each part up"
+        " among the project's Domains and Layers. If a name is both, one written name can mean"
+        " two tables. With Domains `silver` and `gold`, `gold.silver.orders` could be the gold"
+        " Domain's silver `orders` or the silver Domain's `orders` in the gold Layer, and a Gold"
+        " Model that means one would read the other without failing. When no name is both, each"
+        " Logical Name means one table in every Naming Style, and a name written in another"
+        " style's shape always fails.",
+        example=Example({"nimblestax.platform.yaml": PLATFORM_HEAD + "domains:\n  - gold\n"}),
+        fix="Rename the Domain, such as `gold` to `gold_domain`, and rename its folder under"
+        " `domains/` to match.",
+        principle=CODE_NAMES_TABLES_LOGICALLY,
+    ),
     "NSX201": Rule(
         "unresolved-logical-name",
         checks="SQL reads a table that isn't in the project.",

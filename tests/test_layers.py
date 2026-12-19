@@ -99,6 +99,26 @@ def test_a_model_layer_named_like_a_source_layer_fails(project: Path, layer: str
     assert layer in failure["message"]
 
 
+def add_domain(project: Path, domain: str) -> None:
+    platform = project / PLATFORM
+    platform.write_text(platform.read_text().replace("  - sales\n", f"  - sales\n  - {domain}\n"))
+
+
+@pytest.mark.parametrize(
+    ("domain", "layer"), [("gold", "gold"), ("silver", "silver"), ("Bronze", "bronze")]
+)
+def test_a_domain_named_like_a_layer_fails_naming_both(project: Path, domain: str, layer: str):
+    add_domain(project, domain)
+
+    [failure] = diagnostics(project)
+
+    assert failure["rule"] == "NSX134"
+    assert failure["name"] == "domain-named-like-a-layer"
+    assert failure["file"] == PLATFORM
+    assert f"`{domain}` is the {layer} Layer, so it can't also be a Domain" in failure["message"]
+    assert "Rename the Domain" in failure["fix"]
+
+
 @pytest.mark.parametrize("path", ["sales/models/x.yaml", "sales/models/serving/x.yaml"])
 def test_a_model_outside_a_model_layer_folder_fails_listing_the_layers(project: Path, path: str):
     set_model_layers(project, "gold", "marts")

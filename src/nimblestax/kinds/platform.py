@@ -304,6 +304,29 @@ class Platform(BaseModel):
     def _domains_are_unique(cls, domains: list[str]) -> list[str]:
         return unique(domains, "Domain")
 
+    @model_validator(mode="after")
+    def _domains_are_not_layers(self) -> "Platform":
+        # A Logical Name is decoded by looking its parts up among the Domains and Layers, so a
+        # name that is both could make one written name mean two tables. Catalog and schema
+        # names ignore case, so `Gold` would be gold's.
+        layers = {layer.lower(): layer for layer in (*self.source_layers, *self.model_layers)}
+        for domain in self.domains:
+            layer = layers.get(domain.lower())
+            if layer is not None:
+                raise PydanticCustomError(
+                    "NSX134",
+                    "`{domain}` is the {layer} Layer, so it can't also be a Domain. A Logical"
+                    " Name finds its Domain and Layer by name, so one written name could mean"
+                    " two tables.",
+                    {
+                        "domain": domain,
+                        "layer": layer,
+                        "fix": f"Rename the Domain, such as to `{domain}_domain`, and rename its"
+                        " folder under `domains/` to match.",
+                    },
+                )
+        return self
+
     def _holder(self, role: Role) -> str | None:
         return next((env for env, s in self.environments.items() if s.role == role), None)
 

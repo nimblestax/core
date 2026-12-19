@@ -284,6 +284,7 @@ REGISTERED_RULES = {
     "NSX131": "two-environments-with-one-role",
     "NSX132": "environment-name-not-an-identifier",
     "NSX133": "reserved-environment-name",
+    "NSX134": "domain-named-like-a-layer",
     "NSX201": "unresolved-logical-name",
     "NSX202": "duplicate-table",
     "NSX203": "unparseable-sql",
@@ -454,6 +455,7 @@ INVALID_PROJECTS = {
     "NSX133": replacing(
         PLATFORM, "    role: development\n", "    role: development\n  preview: {}\n"
     ),
+    "NSX134": replacing(PLATFORM, "  - sales\n", "  - sales\n  - gold\n"),
     "NSX201": lambda project: (project / f"{MODEL}.sql").write_text("SELECT * FROM a.b.c"),
     "NSX202": seed("code: STRING", "code\nAU\n", name="orders"),
     "NSX203": lambda project: (project / f"{MODEL}.sql").write_text("SELECT FROM WHERE"),
