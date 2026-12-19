@@ -78,6 +78,6 @@ Nimblestax fixes two things:
 - **The environment comes first.** Catalogs then sort by environment, so when you review grants, everything in prod sits together.
 - **Every environment, domain and layer gets its own catalog and schema.** Grants, expectations and quarantine all apply per schema, so two domains or two layers in one schema would share them. Two environments in one schema would write to the same tables, so a change in dev would reach prod.
 
-Patterns of your own, set as `catalog` and `schema`, aren't supported yet. A version 1 `nimblestax.platform.yaml` with patterns that match a style is read as that style. Patterns that match none fail with [`NSX124`](../reference/rules/nsx124.md), which names the closest style.
+Patterns of your own, set as `catalog` and `schema`, aren't supported yet, and fail with [`NSX124`](../reference/rules/nsx124.md).
 
 If your convention still doesn't fit, [open an issue on nimblestax](https://github.com/nimblestax/core/issues/new) with the catalog and schema names you use. Real names help decide what custom patterns must allow.

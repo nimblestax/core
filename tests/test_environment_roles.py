@@ -118,22 +118,6 @@ def test_reading_commands_default_to_the_development_environment(project: Path):
     assert loaded.platform.hosts == dict.fromkeys(("prd", "tst", "dv"), DV_HOST)
 
 
-def test_a_version_1_contract_upgrades_with_roles_on_dev_and_prod(project: Path):
-    (project / PLATFORM).write_text(
-        "kind: platform\nversion: 1\nname: shop\nenvironments:\n  dev:\n"
-        "    host: https://dev.example.com\n  test: {}\n  prod:\n"
-        "    host: https://prod.example.com\n"
-        'naming:\n  catalog: "{env}_{domain}"\n  schema: "{layer}"\n'
-        "  layers:\n    models: [gold]\ndomains:\n  - sales\n"
-    )
-
-    loaded = load(project)
-
-    roles = {env: settings.role for env, settings in loaded.platform.environments.items()}
-    assert roles == {"dev": "development", "test": None, "prod": "production"}
-    assert loaded.platform.default_environment == "dev"
-
-
 SCHEDULE = "\n    schedule:\n      cron: 0 0 6 * * ?\n"
 
 

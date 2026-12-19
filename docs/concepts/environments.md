@@ -51,7 +51,3 @@ Any environment without a role is a stage, such as `test`, `sit` or `uat`. Add a
 Environments can share a workspace, under every naming style. The environment's name is part of every catalog name, so environments sharing a workspace never share a table.
 
 On one workspace, what keeps the production environment apart is each environment's CI identity and the grants on its catalogs. Nimblestax doesn't check either, so give each environment its own CI identity, and grant on each environment's catalogs separately. When you can, give the production environment its own `host`, so a workspace boundary keeps it apart too.
-
-## Upgrading a version 1 file
-
-A version 1 `nimblestax.platform.yaml` has no roles. Nimblestax reads `dev` as the development environment and `prod` as the production environment, so it needs no change.

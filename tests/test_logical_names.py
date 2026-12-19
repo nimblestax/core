@@ -8,7 +8,6 @@ from typer.testing import CliRunner
 
 from nimblestax import names
 from nimblestax.cli import app
-from nimblestax.load.project import load
 from nimblestax.names import Table
 
 ORDERS = Table("sales", "silver", "orders")
@@ -112,27 +111,6 @@ def test_the_starter_gold_model_reads_the_styles_logical_name_and_compiles_to_th
     compiled = nsx(project, "compile", "--env", "dev")
     assert compiled.exit_code == 0, compiled.output
     assert f"FROM {real}\n" in compiled.stdout
-
-
-VERSION_2_DOMAIN_CATALOGS = (
-    "kind: platform\nversion: 2\nname: shop\nenvironments:\n  dev:\n"
-    "    host: https://dev.example.com\n    role: development\n"
-    "naming:\n  style: domain-catalogs\n  layers:\n    models: [gold]\ndomains:\n  - sales\n"
-)
-
-
-def test_a_0_1_0_domain_catalogs_project_upgrades_with_every_name_unchanged(tmp_path: Path):
-    project = init(tmp_path, "system-and-domain-catalogs")
-    (project / "nimblestax.platform.yaml").write_text(VERSION_2_DOMAIN_CATALOGS)
-
-    assert load(project).platform.naming.style == "system-and-domain-catalogs"
-    assert "FROM sales.silver.orders\n" in (project / STARTER_SQL).read_text()
-    validated = nsx(project, "validate")
-    assert validated.exit_code == 0, validated.output
-    compiled = nsx(project, "compile", "--env", "dev")
-    assert "STREAMING TABLE dev_sales.silver.orders" in compiled.stdout
-    assert "MATERIALIZED VIEW dev_sales.gold.fct_orders" in compiled.stdout
-    assert "FROM dev_sales.silver.orders\n" in compiled.stdout
 
 
 def failures(project: Path) -> list[dict]:

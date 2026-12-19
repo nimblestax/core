@@ -1,6 +1,6 @@
-# yaml-language-server: $schema=.nimblestax/schemas/platform.v3.json
+# yaml-language-server: $schema=.nimblestax/schemas/platform.v1.json
 kind: platform
-version: 3
+version: 1
 name: kettle
 environments:
   dev:
