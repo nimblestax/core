@@ -62,7 +62,7 @@ Each model layer holds every domain's tables, so under `layer-catalogs`, `marts.
 
 Model layers have no order. A gold model can read any model layer in its own domain, in either direction, so a model in `marts` can read `gold`, and a model in `gold` can read `marts`. The order you list them in changes nothing. What Nimblestax refuses is a loop, where gold models read each other and none can be built first, even when the loop crosses layers. See [`NSX208`](../reference/rules/nsx208.md).
 
-A model layer can't be called `bronze` or `silver`. See [`NSX126`](../reference/rules/nsx126.md).
+A model layer can't be called `bronze` or `silver`. See [`NSX126`](../reference/rules/nsx126.md). A domain can't share a layer's name, so no domain is called `bronze`, `silver` or a model layer's name. See [`NSX134`](../reference/rules/nsx134.md).
 
 ## A gold model's folder sets its layer
 

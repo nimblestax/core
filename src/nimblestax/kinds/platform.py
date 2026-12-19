@@ -304,6 +304,32 @@ class Platform(BaseModel):
     def _domains_are_unique(cls, domains: list[str]) -> list[str]:
         return unique(domains, "Domain")
 
+    @model_validator(mode="after")
+    def _domains_are_not_layers(self) -> "Platform":
+        # A Logical Name is decoded by looking its parts up among the Domains and Layers, so a
+        # name that is both could make one written name mean two tables. Catalog and schema
+        # names ignore case, so `Gold` would be gold's.
+        layers = {layer.lower(): layer for layer in (*self.source_layers, *self.model_layers)}
+        clashes = {d: layers[d.lower()] for d in self.domains if d.lower() in layers}
+        if not clashes:
+            return self
+        if len(clashes) == 1:
+            [(domain, layer)] = clashes.items()
+            clash = f"`{domain}` is the {layer} Layer, so it can't also be a Domain."
+        else:
+            clash = f"{_listed(clashes)} are Layers, so they can't also be Domains."
+        raise PydanticCustomError(
+            "NSX134",
+            "{clash} A Logical Name finds its Domain and Layer by name, so one written name"
+            " could mean two tables.",
+            {
+                "clash": clash,
+                "fix": _rename_domains_or_model_layers(
+                    list(clashes), any(layer in self.model_layers for layer in clashes.values())
+                ),
+            },
+        )
+
     def _holder(self, role: Role) -> str | None:
         return next((env for env, s in self.environments.items() if s.role == role), None)
 
@@ -338,6 +364,26 @@ class Platform(BaseModel):
     @property
     def model_layers(self) -> tuple[str, ...]:
         return tuple(self.naming.layers.models)
+
+
+def _listed(domains: dict[str, str]) -> str:
+    *first, last = (f"`{domain}`" for domain in domains)
+    return f"{', '.join(first)} and {last}"
+
+
+def _rename_domains_or_model_layers(domains: list[str], model_layer: bool) -> str:
+    example = f"such as to `{domains[0]}_domain`"
+    if len(domains) == 1:
+        fix = f"Rename the Domain, {example}, and its folder under `domains/`"
+        instead = ", or rename the model Layer in `naming.layers.models`"
+    else:
+        fix = f"Rename each of these Domains, {example}, and its folder under `domains/`"
+        instead = ". Where a name is a model Layer's, you can rename that Layer in"
+        instead += " `naming.layers.models` instead,"
+    # Source Layers are fixed, so only a model Layer can be renamed instead.
+    if model_layer:
+        return f"{fix}{instead} and its folder under each Domain's `models/`."
+    return f"{fix}."
 
 
 VERSIONS: dict[int, type[BaseModel]] = {1: Platform}

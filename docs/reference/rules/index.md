@@ -42,6 +42,7 @@ A Rule's ID is `NSX` plus three digits, and its first digit is its series. Each 
 | [`NSX131`](nsx131.md) | `two-environments-with-one-role` | More than one Environment in `nimblestax.platform.yaml` sets the same `role`. |
 | [`NSX132`](nsx132.md) | `environment-name-not-an-identifier` | An Environment's name in `nimblestax.platform.yaml` isn't an identifier: letters, digits and underscores, starting with a letter or underscore. |
 | [`NSX133`](nsx133.md) | `reserved-environment-name` | An Environment is named `preview`. |
+| [`NSX134`](nsx134.md) | `domain-named-like-a-layer` | A Domain in `domains` has the name of a source Layer, `bronze` or `silver`, or of a model Layer in `naming.layers.models`, in any case. |
 
 ## `NSX2xx` SQL and reads between tables
 
