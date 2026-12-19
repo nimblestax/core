@@ -117,3 +117,13 @@ def test_under_environment_catalogs_an_unknown_prefix_lists_the_valid_ones(tmp_p
         "Correct the name to one of these, or add its Domain to `domains:` or its Layer to"
         " `naming.layers.models` in the Platform Contract."
     )
+
+
+def test_a_project_with_one_domain_names_it_as_its_only_domain(tmp_path: Path):
+    project = init(tmp_path, "layer-catalogs")
+
+    failure = failure_reading(project, "gold.marketing.fct_leads")
+
+    assert failure["message"] == (
+        "`marketing` isn't a Domain in this project. Its only Domain is sales."
+    )

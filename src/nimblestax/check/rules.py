@@ -419,9 +419,9 @@ def _no_such_table(
 
 
 def _listed(noun: str, items: list[str]) -> str:
-    """`Domain is sales`, or `Domains are sales, finance and shared`."""
+    """`only Domain is sales`, or `Domains are sales, finance and shared`."""
     if len(items) == 1:
-        return f"{noun} is {items[0]}"
+        return f"only {noun} is {items[0]}"
     return f"{noun}s are {_listed_items(items)}"
 
 
