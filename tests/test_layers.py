@@ -117,6 +117,19 @@ def test_a_domain_named_like_a_layer_fails_naming_both(project: Path, domain: st
     assert failure["file"] == PLATFORM
     assert f"`{domain}` is the {layer} Layer, so it can't also be a Domain" in failure["message"]
     assert "Rename the Domain" in failure["fix"]
+    # Source Layers are fixed, so only a model Layer can be renamed instead.
+    assert ("naming.layers.models" in failure["fix"]) == (layer not in {"bronze", "silver"})
+
+
+def test_a_model_layer_named_like_a_domain_can_be_fixed_by_renaming_either(project: Path):
+    set_model_layers(project, "gold", "sales")
+
+    [failure] = diagnostics(project)
+
+    assert failure["rule"] == "NSX134"
+    assert "`sales` is the sales Layer, so it can't also be a Domain" in failure["message"]
+    assert "Rename the Domain" in failure["fix"]
+    assert "or rename the model Layer in `naming.layers.models`" in failure["fix"]
 
 
 @pytest.mark.parametrize("path", ["sales/models/x.yaml", "sales/models/serving/x.yaml"])

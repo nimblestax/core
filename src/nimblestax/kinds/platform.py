@@ -321,8 +321,7 @@ class Platform(BaseModel):
                     {
                         "domain": domain,
                         "layer": layer,
-                        "fix": f"Rename the Domain, such as to `{domain}_domain`, and rename its"
-                        " folder under `domains/` to match.",
+                        "fix": _rename_domain_or_model_layer(domain, layer in self.model_layers),
                     },
                 )
         return self
@@ -361,6 +360,17 @@ class Platform(BaseModel):
     @property
     def model_layers(self) -> tuple[str, ...]:
         return tuple(self.naming.layers.models)
+
+
+def _rename_domain_or_model_layer(domain: str, model_layer: bool) -> str:
+    fix = f"Rename the Domain, such as to `{domain}_domain`, and its folder under `domains/`"
+    # Source Layers are fixed, so only a model Layer can be renamed instead.
+    if model_layer:
+        return (
+            f"{fix}, or rename the model Layer in `naming.layers.models` and its folder under"
+            " each Domain's `models/`."
+        )
+    return f"{fix}."
 
 
 VERSIONS: dict[int, type[BaseModel]] = {1: Platform}

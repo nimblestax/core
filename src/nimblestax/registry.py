@@ -584,8 +584,10 @@ RULES = {
         " Logical Name means one table in every Naming Style, and a name written in another"
         " style's shape always fails.",
         example=Example({"nimblestax.platform.yaml": PLATFORM_HEAD + "domains:\n  - gold\n"}),
-        fix="Rename the Domain, such as `gold` to `gold_domain`, and rename its folder under"
-        " `domains/` to match.",
+        fix="Rename the Domain, such as `gold` to `gold_domain`, and its folder under"
+        " `domains/`. If the name is a model Layer's, you can rename the model Layer in"
+        " `naming.layers.models` instead, and its folder under each Domain's `models/`. The source"
+        " Layers can't be renamed.",
         principle=CODE_NAMES_TABLES_LOGICALLY,
     ),
     "NSX201": Rule(
