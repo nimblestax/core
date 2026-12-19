@@ -139,7 +139,7 @@ def test_a_model_reading_an_unknown_logical_name_fails_with_a_rule_id(project: P
     [diagnostic] = envelope["diagnostics"]
     assert diagnostic["rule"] == "NSX201"
     assert diagnostic["file"] == "domains/sales/models/gold/fct_orders.sql"
-    assert "sales.silver.nonexistent" in diagnostic["message"]
+    assert diagnostic["message"] == "`sales.silver` has no table `nonexistent`."
     assert diagnostic["fix"]
 
 

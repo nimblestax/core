@@ -67,23 +67,28 @@ def real_name(style: str, env: str, table: Table, prefix: str = "") -> str:
 def logical_name(style: str, table: Table) -> str:
     """The table's real name without the Environment: `silver.sales.orders` under
     `layer-catalogs`, and `sales_silver.orders` under `environment-catalogs`."""
-    return ".".join((*_logical_prefix(style, table.domain, table.layer), table.entity))
+    return ".".join((*logical_prefix(style, table.domain, table.layer), table.entity))
 
 
 def logical_name_parts(style: str) -> int:
     """How many parts a Logical Name has under a style: three, or two under
     `environment-catalogs`."""
-    return len(_logical_prefix(style, "domain", "layer")) + 1
+    return len(logical_prefix(style, "domain", "layer")) + 1
 
 
-def _logical_prefix(style: str, domain: str, layer: str) -> tuple[str, ...]:
-    """The parts before the table's own name, built from the style's real-name patterns with
-    the Environment taken out, so a Logical Name and a real name can't drift apart."""
+def logical_prefix_patterns(style: str) -> tuple[str, ...]:
+    """The patterns of the parts before a table's own name: the style's real-name patterns with
+    the Environment taken out, such as `("{layer}", "{domain}")` under `layer-catalogs`."""
     catalog, schema = NAMING_STYLES[style]
-    parts = {"domain": domain, "layer": layer}
     without_env = catalog.removeprefix("{env}").removeprefix("_")
-    kept = (without_env, schema) if without_env else (schema,)
-    return tuple(pattern.format(**parts).lower() for pattern in kept)
+    return (without_env, schema) if without_env else (schema,)
+
+
+def logical_prefix(style: str, domain: str, layer: str) -> tuple[str, ...]:
+    """The parts before the table's own name, built from the style's real-name patterns, so a
+    Logical Name and a real name can't drift apart."""
+    parts = {"domain": domain, "layer": layer}
+    return tuple(pattern.format(**parts).lower() for pattern in logical_prefix_patterns(style))
 
 
 def placeholders(name: Table) -> str:
@@ -206,7 +211,7 @@ def table_named(
     *prefix, entity = (part.lower() for part in written)
     for domain in platform.domains:
         for layer in (*platform.source_layers, *platform.model_layers):
-            if tuple(prefix) == _logical_prefix(style, domain, layer):
+            if tuple(prefix) == logical_prefix(style, domain, layer):
                 return Table(domain, layer, entity)
     return None
 

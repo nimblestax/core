@@ -25,8 +25,8 @@ LANGUAGES = {".yaml": "yaml", ".yml": "yaml", ".sql": "sql", ".csv": "csv", ".md
 EXAMPLE = error(
     "NSX201",
     "domains/sales/models/gold/fct_orders.sql",
-    "sales.silver.nope isn't a table in this project.",
-    "Declare a Source, Seed or Gold Model with this name, or correct the Logical Name.",
+    "`sales.silver` has no table `ordrs`.",
+    "Correct it to sales.silver.orders, the closest table there.",
 )
 
 

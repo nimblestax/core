@@ -1,5 +1,7 @@
 """Project rules. `nsx validate` runs these with no workspace."""
 
+import difflib
+
 from nimblestax import names, sql
 from nimblestax.diagnostics import Diagnostic, error
 from nimblestax.kinds.model import Model, References
@@ -74,7 +76,7 @@ def _reads(project: Project, known: set[Table], file: str, query: sql.Query):
         elif len(read) != names.logical_name_parts(project.platform.naming.style):
             diagnostics.append(_unqualified(project, file, written))
         else:
-            diagnostics.append(_unresolved(file, written))
+            diagnostics.append(_unresolved(project, known, file, read, written))
     return diagnostics
 
 
@@ -350,14 +352,82 @@ def _named_like_a_quarantine(project: Project) -> list[Diagnostic]:
     ]
 
 
-def _unresolved(file: str, read: sql.Found) -> Diagnostic:
+def _unresolved(
+    project: Project, known: set[Table], file: str, read: sql.Written, written: sql.Found
+) -> Diagnostic:
+    """Which part of the name names nothing, read in the project's Naming Style: the same
+    patterns that build Logical Names say which part is the Domain and which the Layer."""
+    platform = project.platform
+    declared = {
+        "{domain}": (
+            "Domain",
+            [domain.lower() for domain in platform.domains],
+            "Correct the Domain, or add it to `domains:` in the Platform Contract.",
+        ),
+        "{layer}": (
+            "Layer",
+            [layer.lower() for layer in (*platform.source_layers, *platform.model_layers)],
+            "Correct the Layer, or add it to `naming.layers.models` in the Platform Contract.",
+        ),
+    }
+    *prefix, _ = (part.lower() for part in read)
+    if pairing := names.table_named(platform, read):
+        return _no_such_table(known, file, written, ".".join(prefix), pairing)
+    patterns = names.logical_prefix_patterns(platform.naming.style)
+    for pattern, part in zip(patterns, prefix, strict=True):
+        if pattern not in declared:
+            continue
+        noun, valid, fix = declared[pattern]
+        if part not in valid:
+            return error(
+                "NSX201",
+                file,
+                f"`{part}` isn't a {noun} in this project. Its {_listed(noun, valid)}.",
+                fix,
+                written.line,
+            )
+    # A part that holds both, as `{domain}_{layer}` does, is never split at an underscore to
+    # guess which half is wrong: the message lists the prefixes the project has instead.
+    pairings = [
+        ".".join(names.logical_prefix(platform.naming.style, domain, layer))
+        for domain in declared["{domain}"][1]
+        for layer in declared["{layer}"][1]
+    ]
     return error(
         "NSX201",
         file,
-        f"{read.text} isn't a table in this project.",
-        "Declare a Source, Seed or Gold Model with this name, or correct the Logical Name.",
-        read.line,
+        f"`{'.'.join(prefix)}` isn't a Domain and Layer in this project. Its Domains and Layers"
+        f" are written {_listed_items(pairings)}.",
+        "Correct the name to one of these, or add its Domain to `domains:` or its Layer to"
+        " `naming.layers.models` in the Platform Contract.",
+        written.line,
     )
+
+
+def _no_such_table(
+    known: set[Table], file: str, written: sql.Found, prefix: str, read: Table
+) -> Diagnostic:
+    there = [t.entity for t in known if (t.domain, t.layer) == (read.domain, read.layer)]
+    if closest := difflib.get_close_matches(read.entity, there, n=1):
+        fix = f"Correct it to {prefix}.{closest[0]}, the closest table there."
+    else:
+        fix = (
+            f"Declare a Source, Seed or Gold Model called `{read.entity}` there, or correct the"
+            " name."
+        )
+    return error("NSX201", file, f"`{prefix}` has no table `{read.entity}`.", fix, written.line)
+
+
+def _listed(noun: str, items: list[str]) -> str:
+    """`Domain is sales`, or `Domains are sales, finance and shared`."""
+    if len(items) == 1:
+        return f"{noun} is {items[0]}"
+    return f"{noun}s are {_listed_items(items)}"
+
+
+def _listed_items(items: list[str]) -> str:
+    """`sales`, or `sales, finance and shared`."""
+    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
 
 
 def _real_name(project: Project, file: str, real: sql.Found, table: Table) -> Diagnostic:
