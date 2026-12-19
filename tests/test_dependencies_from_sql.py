@@ -345,7 +345,10 @@ def test_a_typo_in_capitals_is_still_unresolved(project: Path):
 
     assert failure["rule"] == "NSX201"
     assert failure["message"] == "`sales.silver` has no table `ordrs`."
-    assert failure["fix"] == "Correct it to sales.silver.orders, the closest table there."
+    assert failure["fix"] == (
+        "Add a Source in `domains/sales/sources/` or a Seed in `domains/sales/seeds/` called"
+        " `ordrs`, or correct the name."
+    )
 
 
 def test_a_cte_body_reading_its_own_name_in_another_case_is_unresolved(project: Path):

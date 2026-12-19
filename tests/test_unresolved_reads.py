@@ -20,12 +20,12 @@ def init(project: Path, style: str, domains: tuple[str, ...] = ()) -> Path:
     return project
 
 
-def failure_reading(project: Path, written: str) -> dict:
+def failure_reading(project: Path, written: str, rule: str = "NSX201") -> dict:
     (project / STARTER_SQL).write_text(f"SELECT *\nFROM {written}\n")
     result = runner.invoke(app, ["validate", "--json", "--project", str(project)])
     assert result.exit_code == 1, result.output
     [failure] = json.loads(result.stdout)["diagnostics"]
-    assert failure["rule"] == "NSX201"
+    assert failure["rule"] == rule
     assert failure["line"] == 2
     return failure
 
@@ -82,7 +82,7 @@ def test_an_unknown_layer_is_named_with_the_projects_layers(
         ("environment-catalogs", "sales_gold"),
     ],
 )
-def test_an_unknown_table_in_a_known_domain_and_layer_suggests_the_closest_one(
+def test_an_unknown_table_in_a_known_domain_and_layer_is_named_without_guessing_another(
     tmp_path: Path, style: str, prefix: str
 ):
     project = init(tmp_path, style)
@@ -90,7 +90,10 @@ def test_an_unknown_table_in_a_known_domain_and_layer_suggests_the_closest_one(
     failure = failure_reading(project, f"{prefix}.dim_dates")
 
     assert failure["message"] == f"`{prefix}` has no table `dim_dates`."
-    assert failure["fix"] == f"Correct it to {prefix}.dim_date, the closest table there."
+    assert failure["fix"] == (
+        "Add a Gold Model in `domains/sales/models/gold/` called `dim_dates`, or correct the"
+        " name."
+    )
 
 
 @pytest.mark.parametrize(
@@ -112,7 +115,7 @@ def test_an_unknown_table_in_a_known_domain_and_layer_suggests_the_closest_one(
         ),
     ],
 )
-def test_an_unknown_table_with_none_close_says_where_to_add_it(
+def test_an_unknown_table_says_what_makes_a_table_in_its_layer(
     tmp_path: Path, written: str, fix: str
 ):
     project = init(tmp_path, "layer-catalogs")
@@ -161,4 +164,42 @@ def test_a_project_with_one_domain_names_it_as_its_only_domain(tmp_path: Path):
 
     assert failure["message"] == (
         "`marketing` isn't a Domain in this project. Its only Domain is sales."
+    )
+
+
+@pytest.mark.parametrize(
+    ("style", "written", "logical"),
+    [
+        ("layer-catalogs", "prod_silver.sales.orders", "silver.sales.orders"),
+        ("system-and-domain-catalogs", "prod_sales.silver.orders", "sales.silver.orders"),
+    ],
+)
+def test_a_real_name_in_an_undeclared_environment_is_a_real_name_not_an_unknown_part(
+    tmp_path: Path, style: str, written: str, logical: str
+):
+    project = init(tmp_path, style)
+
+    failure = failure_reading(project, written, rule="NSX205")
+
+    assert failure["message"] == (
+        f"{written} is a real table name, which names one Environment."
+        " `prod` isn't an Environment in this project. Its only Environment is dev."
+    )
+    assert failure["fix"] == (
+        f"Use its Logical Name, {logical}, so the same SQL works in every Environment."
+    )
+
+
+def test_a_real_name_with_an_unknown_domain_names_the_domain(tmp_path: Path):
+    project = init(tmp_path, "layer-catalogs")
+
+    failure = failure_reading(project, "dev_silver.finance.orders", rule="NSX205")
+
+    assert failure["message"] == (
+        "dev_silver.finance.orders is a real table name, which names one Environment."
+        " `finance` isn't a Domain in this project. Its only Domain is sales."
+    )
+    assert failure["fix"] == (
+        "Use its Logical Name, silver.finance.orders, so the same SQL works in every"
+        " Environment. Correct the Domain, or add it to `domains:` in the Platform Contract."
     )

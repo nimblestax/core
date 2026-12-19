@@ -599,7 +599,7 @@ RULES = {
         " the right catalog in each Environment. A read it can't find is a typo, or a table"
         " nothing in the project makes. The message names the part that's wrong, read in the"
         " project's Naming Style: a Domain or Layer the project doesn't have, listing the ones"
-        " it has, or a table its Domain and Layer don't hold, with the closest table there. A"
+        " it has, or a table its Domain and Layer don't hold, with what makes a table there. A"
         " table name without its Domain and Layer that isn't a CTE is reported too, because"
         " Nimblestax can't tell which table it means.",
         example=Example({FCT_ORDERS: "SELECT order_id, amount\nFROM sales.silver.order\n"}),

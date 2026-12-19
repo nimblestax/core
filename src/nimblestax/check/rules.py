@@ -1,7 +1,5 @@
 """Project rules. `nsx validate` runs these with no workspace."""
 
-import difflib
-
 from nimblestax import names, sql
 from nimblestax.diagnostics import Diagnostic, error
 from nimblestax.kinds import model as model_kind
@@ -74,6 +72,8 @@ def _reads(project: Project, known: set[Table], file: str, query: sql.Query):
             diagnostics.append(_real_name(project, file, written, real))
         elif real:
             diagnostics.append(_real_name_of_no_table(project, file, written, real))
+        elif split := names.without_environment(project.platform, read):
+            diagnostics.append(_real_name_of_unknown_parts(project, known, file, written, split))
         elif in_other_style := _in_other_style(project, known, read):
             diagnostics.append(_other_styles_shape(project, file, written, *in_other_style))
         elif len(read) != names.logical_name_parts(project.platform.naming.style):
@@ -358,8 +358,45 @@ def _named_like_a_quarantine(project: Project) -> list[Diagnostic]:
 def _unresolved(
     project: Project, known: set[Table], file: str, read: sql.Written, written: sql.Found
 ) -> Diagnostic:
-    """Which part of the name names nothing, read in the project's Naming Style: the same
-    patterns that build Logical Names say which part is the Domain and which the Layer."""
+    problems, fixes = _wrong_parts(project, known, read)
+    return error("NSX201", file, " ".join(problems), " ".join(fixes), written.line)
+
+
+def _real_name_of_unknown_parts(
+    project: Project, known: set[Table], file: str, written: sql.Found, split: tuple[str, ...]
+) -> Diagnostic:
+    """A real table name with a part the project doesn't declare, such as an Environment it
+    doesn't have: it's still a real name, so it gets its Logical Name and what's wrong in it."""
+    env, *logical = split
+    problems, fixes = _wrong_parts(project, known, tuple(logical))
+    envs = list(project.platform.hosts)
+    if env not in envs:
+        problems.insert(
+            0, f"`{env}` isn't an Environment in this project. Its {_listed('Environment', envs)}."
+        )
+    return error(
+        "NSX205",
+        file,
+        " ".join([f"{written.text} is a real table name, which names one Environment.", *problems]),
+        " ".join(
+            [
+                f"Use its Logical Name, {'.'.join(logical)}, so the same SQL works in every"
+                " Environment.",
+                *fixes,
+            ]
+        ),
+        written.line,
+    )
+
+
+def _wrong_parts(
+    project: Project, known: set[Table], read: sql.Written
+) -> tuple[list[str], list[str]]:
+    """What's wrong with a Logical Name, and how to fix each, read in the project's Naming Style:
+    the same patterns that build Logical Names say which part is the Domain and which the Layer.
+
+    Each problem says what doesn't exist and what does, and never guesses what was meant.
+    """
     platform = project.platform
     declared = {
         "{domain}": (
@@ -374,8 +411,13 @@ def _unresolved(
         ),
     }
     *prefix, _ = (part.lower() for part in read)
-    if pairing := names.table_named(platform, read):
-        return _no_such_table(project, known, file, written, ".".join(prefix), pairing)
+    if table := names.table_named(platform, read):
+        if table in known:
+            return [], []
+        return (
+            [f"`{'.'.join(prefix)}` has no table `{table.entity}`."],
+            [f"Add {_makers(project, table)} called `{table.entity}`, or correct the name."],
+        )
     patterns = names.logical_prefix_patterns(platform.naming.style)
     unknown = [
         (part, *declared[pattern])
@@ -383,15 +425,12 @@ def _unresolved(
         if pattern in declared and part not in declared[pattern][1]
     ]
     if unknown:
-        return error(
-            "NSX201",
-            file,
-            " ".join(
+        return (
+            [
                 f"`{part}` isn't a {noun} in this project. Its {_listed(noun, valid)}."
                 for part, noun, valid, _ in unknown
-            ),
-            " ".join(fix for *_, fix in unknown),
-            written.line,
+            ],
+            [fix for *_, fix in unknown],
         )
     # A part that holds both, as `{domain}_{layer}` does, is never split at an underscore to
     # guess which half is wrong: the message lists the prefixes the project has instead.
@@ -400,28 +439,16 @@ def _unresolved(
         for domain in declared["{domain}"][1]
         for layer in declared["{layer}"][1]
     ]
-    return error(
-        "NSX201",
-        file,
-        f"`{'.'.join(prefix)}` isn't a Domain and Layer in this project. Its Domains and Layers"
-        f" are written {_listed_items(pairings)}.",
-        "Correct the name to one of these, or add its Domain to `domains:` or its Layer to"
-        " `naming.layers.models` in the Platform Contract.",
-        written.line,
+    return (
+        [
+            f"`{'.'.join(prefix)}` isn't a Domain and Layer in this project. Its Domains and"
+            f" Layers are written {_listed_items(pairings)}."
+        ],
+        [
+            "Correct the name to one of these, or add its Domain to `domains:` or its Layer to"
+            " `naming.layers.models` in the Platform Contract."
+        ],
     )
-
-
-def _no_such_table(
-    project: Project, known: set[Table], file: str, written: sql.Found, prefix: str, read: Table
-) -> Diagnostic:
-    there = [t.entity for t in known if (t.domain, t.layer) == (read.domain, read.layer)]
-    # Close enough to be a typo, such as `ordrs` for `orders`, but not `customers` for
-    # `fct_orders`, which the default cutoff of 0.6 would offer.
-    if closest := difflib.get_close_matches(read.entity, there, n=1, cutoff=0.8):
-        fix = f"Correct it to {prefix}.{closest[0]}, the closest table there."
-    else:
-        fix = f"Add {_makers(project, read)} called `{read.entity}`, or correct the name."
-    return error("NSX201", file, f"`{prefix}` has no table `{read.entity}`.", fix, written.line)
 
 
 def _makers(project: Project, table: Table) -> str:

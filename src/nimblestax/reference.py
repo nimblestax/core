@@ -26,7 +26,8 @@ EXAMPLE = error(
     "NSX201",
     "domains/sales/models/gold/fct_orders.sql",
     "`sales.silver` has no table `ordrs`.",
-    "Correct it to sales.silver.orders, the closest table there.",
+    "Add a Source in `domains/sales/sources/` or a Seed in `domains/sales/seeds/` called"
+    " `ordrs`, or correct the name.",
 )
 
 

@@ -221,6 +221,28 @@ def other_styles(platform: Platform) -> list[str]:
     return [style for style in NAMING_STYLES if style != platform.naming.style]
 
 
+def without_environment(platform: Platform, written: tuple[str, ...]) -> tuple[str, ...] | None:
+    """A real table name's Environment, and its Logical Name, read whether or not its parts are
+    declared: `prod_silver.sales.orders` is `prod` and `silver.sales.orders` under
+    `layer-catalogs`.
+
+    Only the three-part styles put the Environment in front of a declared name, so this reads
+    their first part as `<env>_<layer or domain>`, matching the longest declared one at its end.
+    """
+    catalog, _ = NAMING_STYLES[platform.naming.style]
+    after_env = catalog.removeprefix("{env}_")
+    if len(written) != 3 or after_env == catalog:
+        return None
+    layers = (*platform.source_layers, *platform.model_layers)
+    declared = platform.domains if after_env == "{domain}" else layers
+    first, *rest = (part.lower() for part in written)
+    for name in sorted((name.lower() for name in declared), key=len, reverse=True):
+        env = first.removesuffix(f"_{name}")
+        if env != first and env:
+            return (env, name, *rest)
+    return None
+
+
 def table_for_real_name(project: Project, written: tuple[str, ...]) -> Table | None:
     """The table behind a real table name in any Environment, if it is one."""
     if len(written) != 3:
