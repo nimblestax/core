@@ -6,8 +6,8 @@ from pathlib import Path
 from typing import Any
 
 from nimblestax.diagnostics import Diagnostic, error
-from nimblestax.kinds import IN_DOMAINS, model, platform
-from nimblestax.kinds.base import IDENTIFIER, InDomain, config_files
+from nimblestax.kinds import IN_DOMAINS, IN_SYSTEMS, model, platform, source
+from nimblestax.kinds.base import IDENTIFIER, InFolder, config_files
 from nimblestax.kinds.model import Model
 from nimblestax.kinds.platform import Platform
 from nimblestax.kinds.seed import Seed
@@ -26,12 +26,17 @@ class Project:
 
 def load(root: Path) -> Project:
     contract = config.load(root, root / platform.FILE_NAME, platform.KIND, Platform)
-    found: dict[str, list[Any]] = {kind.KIND: [] for kind in IN_DOMAINS}
+    found: dict[str, list[Any]] = {kind.KIND: [] for kind in (*IN_SYSTEMS, *IN_DOMAINS)}
     problems = _unlisted_domain_folders(root, contract.domains)
-    for domain in contract.domains:
-        for kind in IN_DOMAINS:
-            kind_folder = root / "domains" / domain / kind.FOLDER
-            in_domain: list[Any] = []
+    problems += _sources_in_domains(root, contract.domains)
+    folders = [
+        *((root / "systems" / system, IN_SYSTEMS) for system in contract.systems),
+        *((root / "domains" / domain, IN_DOMAINS) for domain in contract.domains),
+    ]
+    for home, kinds in folders:
+        for kind in kinds:
+            kind_folder = home / kind.FOLDER
+            in_folder: list[Any] = []
             for folder in _tree(kind_folder):
                 if kind is model and not _in_a_model_layer(kind_folder, folder, contract):
                     problems += [
@@ -40,9 +45,9 @@ def load(root: Path) -> Project:
                     continue
                 documents, found_problems = _read_folder(root, kind_folder, folder, kind)
                 problems += found_problems
-                in_domain += documents
-            problems += _one_table_each(root, in_domain)
-            found[kind.KIND] += in_domain
+                in_folder += documents
+            problems += _one_table_each(root, in_folder)
+            found[kind.KIND] += in_folder
     if problems:
         raise config.InvalidConfig(problems)
     return Project(
@@ -107,7 +112,7 @@ def _read_folder(
         result = config.read(root, file, kind.KIND)
         if isinstance(result, list):
             problems += result
-        elif isinstance(result, InDomain):
+        elif isinstance(result, InFolder):
             documents.append(result.at(file, kind_folder))
     problems += kind.problems(root, folder, documents)
     return documents, problems
@@ -137,8 +142,9 @@ def _one_per_name(root: Path, files: list[Path]) -> tuple[list[Path], list[Diagn
     return single, both
 
 
-def _one_table_each(root: Path, documents: list[InDomain]) -> list[Diagnostic]:
-    """Folders below a Layer carry no meaning, so one name in one Domain's Layer is one table."""
+def _one_table_each(root: Path, documents: list[InFolder]) -> list[Diagnostic]:
+    """Folders below a Layer carry no meaning, so one name in one Source System's or Domain's
+    Layer is one table."""
     by_table: dict[tuple[str, str], list[Path]] = {}
     for document in documents:
         layer = document.layer if isinstance(document, Model) else ""
@@ -152,9 +158,9 @@ def _same_table(root: Path, files: list[Path]) -> Diagnostic:
     return error(
         "NSX120",
         rest[-1],
-        f"{first} and {', '.join(rest)} both configure {files[0].stem} in one Domain's Layer,"
-        " and folders inside a Layer only group files, so Nimblestax can't tell which one is"
-        " meant.",
+        f"{first} and {', '.join(rest)} both configure {files[0].stem} in one Source System's or"
+        " Domain's Layer, and folders inside a Layer only group files, so Nimblestax can't tell"
+        " which one is meant.",
         "Rename one of them, so each table has its own name, or delete one.",
     )
 
@@ -168,6 +174,23 @@ def _duplicate(root: Path, files: list[Path]) -> Diagnostic:
         f" {first.stem}, so Nimblestax can't tell which one is meant.",
         "Keep one of them, and delete or rename the other.",
     )
+
+
+def _sources_in_domains(root: Path, domains: list[str]) -> list[Diagnostic]:
+    """A Source belongs to the Source System its data comes from, never to a Domain."""
+    return [
+        error(
+            "NSX135",
+            file.relative_to(root).as_posix(),
+            "This Source is in a Domain's folder, and Sources belong to the Source System their"
+            " data comes from, so Nimblestax doesn't read it.",
+            f"Move it to `systems/<system>/{source.FOLDER}/`, naming the Source System its data"
+            f" comes from, and list that Source System under `systems` in {platform.FILE_NAME}.",
+        )
+        for domain in domains
+        for folder in _tree(root / "domains" / domain / source.FOLDER)
+        for file in config_files(folder)
+    ]
 
 
 def _unlisted_domain_folders(root: Path, domains: list[str]) -> list[Diagnostic]:

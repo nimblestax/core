@@ -12,7 +12,7 @@ from nimblestax.cli import app
 
 runner = CliRunner()
 
-SOURCE = "domains/sales/sources/orders.yaml"
+SOURCE = "systems/shop/sources/orders.yaml"
 SEED = "domains/sales/seeds/countries.yaml"
 MODEL = "domains/sales/models/gold/fct_orders.yaml"
 SEED_CONFIG = """kind: seed

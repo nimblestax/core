@@ -231,7 +231,7 @@ def _run(
     logical = _dotted(project, model)
 
     def in_preview(name: Table) -> str:
-        catalog, schema = schemas[f"{name.domain}_{name.layer}"]
+        catalog, schema = schemas[f"{name.system_or_domain}_{name.layer}"]
         return f"{catalog}.{schema}.{name.entity}"
 
     def referenced(written: str) -> str:

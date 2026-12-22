@@ -10,10 +10,10 @@ from nimblestax.cli import app
 
 runner = CliRunner()
 
-SOURCE = "domains/sales/sources/orders.yaml"
-BRONZE_TABLE = "${catalog_sales_bronze}.${schema_sales_bronze}.orders"
-SILVER_TABLE = "${catalog_sales_silver}.${schema_sales_silver}.orders"
-QUARANTINE_TABLE = "${catalog_sales_silver}.${schema_sales_silver}.orders_quarantine"
+SOURCE = "systems/shop/sources/orders.yaml"
+BRONZE_TABLE = "${catalog_shop_bronze}.${schema_shop_bronze}.orders"
+SILVER_TABLE = "${catalog_shop_silver}.${schema_shop_silver}.orders"
+QUARANTINE_TABLE = "${catalog_shop_silver}.${schema_shop_silver}.orders_quarantine"
 
 
 def nsx(project: Path, *args: str):
@@ -34,7 +34,7 @@ def declare_silver(project: Path, block: str) -> None:
 def generated(project: Path) -> str:
     result = nsx(project, "compile")
     assert result.exit_code == 0, result.output
-    return (project / "build/src/sales/ingest/orders.sql").read_text()
+    return (project / "build/src/shop/ingest/orders.sql").read_text()
 
 
 def test_a_quarantining_expectation_routes_failing_rows_to_quarantine_with_the_reason(
@@ -279,7 +279,7 @@ def test_every_environment_runs_the_same_checks_against_its_own_tables(project: 
         assert result.exit_code == 0, result.output
         printed[env] = result.stdout
 
-    quarantine = "CREATE OR REFRESH STREAMING TABLE prod_sales.silver.orders_quarantine\n"
+    quarantine = "CREATE OR REFRESH STREAMING TABLE prod_shop.silver.orders_quarantine\n"
     assert quarantine in printed["prod"]
     assert printed["dev"].replace("dev_", "prod_").replace("/dev/", "/prod/") == printed["prod"]
 
@@ -290,30 +290,18 @@ def test_a_gold_model_may_read_a_quarantine_table_by_logical_name(project: Path)
         "silver:\n  expectations:\n    - name: positive_amount\n      expect: amount > 0\n",
     )
     model = project / "domains/sales/models/gold/fct_orders.sql"
-    model.write_text("SELECT * FROM sales.silver.orders_quarantine")
+    model.write_text("SELECT * FROM shop.silver.orders_quarantine")
 
     assert nsx(project, "validate").exit_code == 0, nsx(project, "validate").output
 
 
-@pytest.mark.parametrize("kind", ["source", "seed"])
-def test_a_table_named_like_a_quarantine_table_fails_validation_with_a_rule_id(
-    project: Path, kind: str
-):
+def test_a_source_named_like_a_quarantine_table_fails_validation_with_a_rule_id(project: Path):
     declare_silver(
         project,
         "silver:\n  expectations:\n    - name: positive_amount\n      expect: amount > 0\n",
     )
-    if kind == "source":
-        clash = project / "domains/sales/sources/orders_quarantine.yaml"
-        clash.write_text("kind: source\nversion: 1\npath: /Volumes/x\nformat: json\n")
-    else:
-        folder = project / "domains/sales/seeds"
-        folder.mkdir()
-        clash = folder / "orders_quarantine.yaml"
-        clash.write_text(
-            "kind: seed\nversion: 1\nfile: orders_quarantine.csv\ncolumns:\n  a: INT\n"
-        )
-        (folder / "orders_quarantine.csv").write_text("a\n1\n")
+    clash = project / "systems/shop/sources/orders_quarantine.yaml"
+    clash.write_text("kind: source\nversion: 1\npath: /Volumes/x\nformat: json\n")
 
     [diagnostic] = failures(project)
 

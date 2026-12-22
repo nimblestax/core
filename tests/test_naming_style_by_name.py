@@ -38,7 +38,7 @@ def contract_text(naming: str) -> str:
         "kind: platform\nversion: 1\nname: shop\nenvironments:\n  dev:\n"
         "    host: https://dev.example.com\n    role: development\n"
         f"naming:\n{naming}  layers:\n    models: [gold]\n"
-        "domains:\n  - sales\n"
+        "systems:\n  - shop\ndomains:\n  - sales\n"
     )
 
 
@@ -99,9 +99,13 @@ def test_init_writes_the_style_by_name_under_a_comment_listing_every_style(
     assert yaml.safe_load(text)["naming"] == {"style": style, "layers": {"models": ["gold"]}}
     comment = text.split("naming:\n", 1)[1].split("  style:", 1)[0]
     for listed, table, logical in [
-        ("system-and-domain-catalogs", "prod_sales.silver.orders", "sales.silver.orders"),
-        ("layer-catalogs", "prod_silver.sales.orders", "silver.sales.orders"),
-        ("environment-catalogs", "prod.sales_silver.orders", "sales_silver.orders"),
+        (
+            "system-and-domain-catalogs",
+            "prod_salesforce.silver.accounts",
+            "salesforce.silver.accounts",
+        ),
+        ("layer-catalogs", "prod_silver.salesforce.accounts", "silver.salesforce.accounts"),
+        ("environment-catalogs", "prod.salesforce_silver.accounts", "salesforce_silver.accounts"),
     ]:
         line = next(line for line in comment.splitlines() if listed in line)
         assert table in line and f"written {logical}" in line
@@ -120,6 +124,7 @@ def contract(style: str) -> Platform:
                 "prd": {},
             },
             "naming": {"style": style, "layers": {"models": ["marts", "serving"]}},
+            "systems": ["crm", "erp"],
             "domains": ["sales", "finance"],
         }
     )
@@ -128,25 +133,25 @@ def contract(style: str) -> Platform:
 @pytest.mark.parametrize(
     ("style", "catalog", "schema"),
     [
-        ("system-and-domain-catalogs", "{env}_{domain}", "{layer}"),
-        ("layer-catalogs", "{env}_{layer}", "{domain}"),
-        ("environment-catalogs", "{env}", "{domain}_{layer}"),
+        ("system-and-domain-catalogs", "{env}_{owner}", "{layer}"),
+        ("layer-catalogs", "{env}_{layer}", "{owner}"),
+        ("environment-catalogs", "{env}", "{owner}_{layer}"),
     ],
 )
-def test_each_style_gives_every_environment_domain_and_layer_its_own_schema(
+def test_each_style_gives_every_environment_source_system_domain_and_layer_its_own_schema(
     style: str, catalog: str, schema: str
 ):
     catalogs, schemas = names.platform_objects(contract(style))
 
-    pairs = [
-        (env, domain, layer)
-        for env in ("dev", "prd")
-        for domain in ("sales", "finance")
-        for layer in ("bronze", "silver", "marts", "serving")
+    # A Source System has only the source Layers, and a Domain only the model Layers.
+    owned = [
+        *((system, layer) for system in ("crm", "erp") for layer in ("bronze", "silver")),
+        *((domain, layer) for domain in ("sales", "finance") for layer in ("marts", "serving")),
     ]
+    pairs = [(env, owner, layer) for env in ("dev", "prd") for owner, layer in owned]
     expected = [
-        f"{catalog.format(env=e, domain=d, layer=lay)}.{schema.format(env=e, domain=d, layer=lay)}"
-        for e, d, lay in pairs
+        f"{catalog.format(env=e, owner=o, layer=lay)}.{schema.format(env=e, owner=o, layer=lay)}"
+        for e, o, lay in pairs
     ]
     assert schemas == expected
     assert len(set(schemas)) == len(pairs)
@@ -156,18 +161,18 @@ def test_each_style_gives_every_environment_domain_and_layer_its_own_schema(
 @pytest.mark.parametrize(
     ("style", "real"),
     [
-        ("system-and-domain-catalogs", "prd_finance.silver.invoices"),
-        ("layer-catalogs", "prd_silver.finance.invoices"),
-        ("environment-catalogs", "prd.finance_silver.invoices"),
+        ("system-and-domain-catalogs", "prd_erp.silver.invoices"),
+        ("layer-catalogs", "prd_silver.erp.invoices"),
+        ("environment-catalogs", "prd.erp_silver.invoices"),
     ],
 )
-def test_a_real_name_in_any_style_points_back_to_its_own_domain(
+def test_a_real_name_in_any_style_points_back_to_its_own_source_system(
     project: Path, style: str, real: str
 ):
     text = contract_text(f"  style: {style}\n")
-    text = text.replace("domains:\n  - sales\n", "domains:\n  - sales\n  - finance\n")
+    text = text.replace("systems:\n  - shop\n", "systems:\n  - shop\n  - erp\n")
     (project / PLATFORM).write_text(text.replace("naming:", "  prd: {}\nnaming:"))
 
     found = names.table_for_real_name(load(project), tuple(real.split(".")))
 
-    assert found == names.Table("finance", "silver", "invoices")
+    assert found == names.Table("erp", "silver", "invoices")

@@ -81,8 +81,9 @@ def test_generated_code_uses_placeholders_and_never_real_names(project: Path):
     assert result.exit_code == 0, result.output
     gold = (project / "build/src/sales/gold/fct_orders.sql").read_text()
     assert "${catalog_sales_gold}.${schema_sales_gold}.fct_orders" in gold
-    assert "FROM ${catalog_sales_silver}.${schema_sales_silver}.orders" in gold
+    assert "FROM ${catalog_shop_silver}.${schema_shop_silver}.orders" in gold
     assert "dev_sales" not in gold
+    assert "dev_shop" not in gold
 
 
 def test_compile_for_an_environment_prints_runnable_sql(project: Path):
@@ -90,19 +91,19 @@ def test_compile_for_an_environment_prints_runnable_sql(project: Path):
 
     assert result.exit_code == 0, result.output
     assert "CREATE OR REFRESH MATERIALIZED VIEW dev_sales.gold.fct_orders" in result.stdout
-    assert "FROM dev_sales.silver.orders" in result.stdout
+    assert "FROM dev_shop.silver.orders" in result.stdout
     assert "${" not in result.stdout
 
 
 def test_a_source_lands_in_bronze_and_silver(project: Path):
     nsx(project, "compile")
 
-    ingest = (project / "build/src/sales/ingest/orders.sql").read_text()
-    assert "STREAMING TABLE ${catalog_sales_bronze}.${schema_sales_bronze}.orders" in ingest
-    assert "read_files('${path_sales__orders}'" in ingest
+    ingest = (project / "build/src/shop/ingest/orders.sql").read_text()
+    assert "STREAMING TABLE ${catalog_shop_bronze}.${schema_shop_bronze}.orders" in ingest
+    assert "read_files('${path_shop__orders}'" in ingest
     assert "'pipelines.reset.allowed' = 'false'" in ingest
-    assert "STREAMING TABLE ${catalog_sales_silver}.${schema_sales_silver}.orders" in ingest
-    assert "STREAM(${catalog_sales_bronze}.${schema_sales_bronze}.orders)" in ingest
+    assert "STREAMING TABLE ${catalog_shop_silver}.${schema_shop_silver}.orders" in ingest
+    assert "STREAM(${catalog_shop_bronze}.${schema_shop_bronze}.orders)" in ingest
 
 
 def test_every_real_name_follows_the_platform_contracts_naming_style(tmp_path: Path):
@@ -115,7 +116,8 @@ def test_every_real_name_follows_the_platform_contracts_naming_style(tmp_path: P
     result = nsx(project, "compile", "--env", "dev")
 
     assert "dev_gold.sales.fct_orders" in result.stdout
-    assert "dev_sales" not in result.stdout.replace("/Volumes/dev_sales", "")
+    assert "dev_sales" not in result.stdout
+    assert "dev_shop" not in result.stdout.replace("/Volumes/dev_shop", "")
 
 
 def test_nothing_in_the_generated_code_refers_to_nimblestax(project: Path):
@@ -129,7 +131,7 @@ def test_nothing_in_the_generated_code_refers_to_nimblestax(project: Path):
 
 def test_a_model_reading_an_unknown_logical_name_fails_with_a_rule_id(project: Path):
     model = project / "domains/sales/models/gold/fct_orders.sql"
-    model.write_text("SELECT * FROM sales.silver.nonexistent")
+    model.write_text("SELECT * FROM shop.silver.nonexistent")
 
     result = nsx(project, "validate", "--json")
 
@@ -139,7 +141,7 @@ def test_a_model_reading_an_unknown_logical_name_fails_with_a_rule_id(project: P
     [diagnostic] = envelope["diagnostics"]
     assert diagnostic["rule"] == "NSX201"
     assert diagnostic["file"] == "domains/sales/models/gold/fct_orders.sql"
-    assert diagnostic["message"] == "`sales.silver` has no table `nonexistent`."
+    assert diagnostic["message"] == "`shop.silver` has no table `nonexistent`."
     assert diagnostic["fix"]
 
 
@@ -163,13 +165,13 @@ def test_compile_writes_a_package_databricks_accepts(tmp_path: Path, stub_worksp
     )
     assert validated.returncode == 0, validated.stderr
     resources = json.loads(validated.stdout)["resources"]
-    assert set(resources["pipelines"]) == {"sales_ingest", "sales_gold"}
+    assert set(resources["pipelines"]) == {"shop_ingest", "sales_gold"}
     assert (
         resources["pipelines"]["sales_gold"]["configuration"]["catalog_sales_gold"] == "dev_sales"
     )
     [job] = resources["jobs"].values()
     tasks = {task["task_key"]: task for task in job["tasks"]}
-    assert tasks["sales_gold"]["depends_on"] == [{"task_key": "sales_ingest"}]
+    assert tasks["sales_gold"]["depends_on"] == [{"task_key": "shop_ingest"}]
 
 
 def test_deploy_ships_the_package_and_then_refreshes_it(project: Path):
@@ -186,7 +188,7 @@ def test_deploy_ships_the_package_and_then_refreshes_it(project: Path):
 
 def test_deploy_refuses_a_project_that_fails_validation(project: Path):
     (project / "domains/sales/models/gold/fct_orders.sql").write_text(
-        "SELECT * FROM sales.silver.nope"
+        "SELECT * FROM shop.silver.nope"
     )
     workspace = FakeWorkspace()
 

@@ -43,10 +43,14 @@ def project(tmp_path: Path) -> Path:
     return tmp_path
 
 
+# What `nsx init` lists for dev: the shop Source System's bronze and silver, and sales' gold.
+DEV_SCHEMAS = {"dev_shop": {"bronze", "silver"}, "dev_sales": {"gold"}}
+
+
 @pytest.fixture
 def workspace(monkeypatch: pytest.MonkeyPatch) -> FakeUnityCatalog:
     """Everything `nsx init` lists for dev, until a test takes something away."""
-    fake = FakeUnityCatalog({"dev_sales": {"bronze", "silver", "gold"}})
+    fake = FakeUnityCatalog(dict(DEV_SCHEMAS))
     monkeypatch.setattr(cli, "DatabricksCli", lambda: fake)
     return fake
 
@@ -74,14 +78,14 @@ def test_plain_validate_makes_no_workspace_call(project: Path, workspace: FakeUn
 
 
 def test_a_missing_schema_fails_with_a_rule_naming_it(project: Path, workspace: FakeUnityCatalog):
-    workspace.schemas_by_catalog["dev_sales"] = {"bronze", "gold"}
+    workspace.schemas_by_catalog["dev_shop"] = {"bronze"}
 
     result = nsx(project, "validate", "--platform", "--json")
 
     assert result.exit_code == 1, result.output
     [diagnostic] = json.loads(result.stdout)["diagnostics"]
     assert diagnostic["rule"] == "NSX302"
-    assert "dev_sales.silver" in diagnostic["message"]
+    assert "dev_shop.silver" in diagnostic["message"]
 
 
 PROD_HOST = "https://kettle-prod.cloud.databricks.com"
@@ -99,13 +103,14 @@ def test_env_checks_that_environment_in_its_own_workspace(
     project: Path, workspace: FakeUnityCatalog
 ):
     add_prod(project, PROD_HOST)
-    workspace.schemas_by_catalog = {"prod_sales": {"bronze", "silver", "gold"}}
+    workspace.schemas_by_catalog = {"prod_shop": {"bronze", "silver"}, "prod_sales": {"gold"}}
 
     result = nsx(project, "validate", "--platform", "--env", "prod", "--json")
 
     assert result.exit_code == 0, result.output
     assert workspace.calls == [
         ("catalogs", PROD_HOST),
+        ("schemas", PROD_HOST, "prod_shop"),
         ("schemas", PROD_HOST, "prod_sales"),
     ]
 
@@ -198,7 +203,7 @@ def test_the_databricks_cli_lists_catalogs_and_schemas_in_the_environments_works
 ):
     cli_folder = tmp_path / "cli"
     cli_folder.mkdir()
-    script = fake_cli(cli_folder, ["DEV_SALES", "main"], ["bronze", "gold"])
+    script = fake_cli(cli_folder, ["DEV_SHOP", "DEV_SALES", "main"], ["bronze", "gold"])
     monkeypatch.setenv(pinned_cli.OVERRIDE, str(script))
     monkeypatch.setenv("DATABRICKS_HOST", "https://somewhere-else.cloud.databricks.com")
 
@@ -207,9 +212,10 @@ def test_the_databricks_cli_lists_catalogs_and_schemas_in_the_environments_works
     assert result.exit_code == 1, result.output
     [diagnostic] = json.loads(result.stdout)["diagnostics"]
     assert diagnostic["rule"] == "NSX302"
-    assert "dev_sales.silver" in diagnostic["message"]
+    assert "dev_shop.silver" in diagnostic["message"]
     calls = (cli_folder / "calls").read_text().splitlines()
     assert f"{HOST} catalogs list --output json" in calls
+    assert f"{HOST} schemas list dev_shop --output json" in calls
     assert f"{HOST} schemas list dev_sales --output json" in calls
 
 
@@ -246,7 +252,7 @@ def name_developers(project: Path) -> None:
 
 @pytest.fixture
 def granted(monkeypatch: pytest.MonkeyPatch) -> GrantedUnityCatalog:
-    fake = GrantedUnityCatalog({"dev_sales": {"bronze", "silver", "gold"}}, {"dev_sales": ALL_FOUR})
+    fake = GrantedUnityCatalog(dict(DEV_SCHEMAS), {"dev_shop": ALL_FOUR, "dev_sales": ALL_FOUR})
     monkeypatch.setattr(cli, "DatabricksCli", lambda: fake)
     return fake
 
@@ -259,6 +265,7 @@ def test_the_developer_group_with_its_four_grants_on_dev_validates(
     result = nsx(project, "validate", "--platform", "--json")
 
     assert result.exit_code == 0, result.output
+    assert ("privileges", HOST, "dev_shop", "data-engineers") in granted.calls
     assert ("privileges", HOST, "dev_sales", "data-engineers") in granted.calls
 
 
@@ -294,7 +301,7 @@ def test_developer_grants_are_checked_only_in_the_development_environment(
 ):
     add_prod(project, None)
     name_developers(project)
-    granted.schemas_by_catalog = {"prod_sales": {"bronze", "silver", "gold"}}
+    granted.schemas_by_catalog = {"prod_shop": {"bronze", "silver"}, "prod_sales": {"gold"}}
 
     result = nsx(project, "validate", "--platform", "--env", "prod", "--json")
 
@@ -315,7 +322,7 @@ def test_the_databricks_cli_reads_the_developer_groups_effective_grants(
     name_developers(project)
     cli_folder = tmp_path / "cli"
     cli_folder.mkdir()
-    script = fake_cli(cli_folder, ["dev_sales"], ["bronze", "silver", "gold"])
+    script = fake_cli(cli_folder, ["dev_shop", "dev_sales"], ["bronze", "silver", "gold"])
     granted = {
         "privilege_assignments": [
             {
@@ -335,11 +342,15 @@ def test_the_databricks_cli_reads_the_developer_groups_effective_grants(
     result = nsx(project, "validate", "--platform", "--json")
 
     assert result.exit_code == 1, result.output
-    [diagnostic] = json.loads(result.stdout)["diagnostics"]
-    assert diagnostic["rule"] == "NSX303"
-    assert "CREATE SCHEMA, READ VOLUME" in diagnostic["message"]
+    # The CLI answers the same grants for both catalogs, so each is reported.
+    diagnostics = json.loads(result.stdout)["diagnostics"]
+    assert [diagnostic["rule"] for diagnostic in diagnostics] == ["NSX303", "NSX303"]
+    for diagnostic, catalog in zip(diagnostics, ["dev_shop", "dev_sales"], strict=True):
+        assert catalog in diagnostic["message"]
+        assert "CREATE SCHEMA, READ VOLUME" in diagnostic["message"]
     calls = (cli_folder / "calls").read_text().splitlines()
-    assert (
-        f"{HOST} grants get-effective catalog dev_sales --principal data-engineers --output json"
-        in calls
-    )
+    for catalog in ("dev_shop", "dev_sales"):
+        assert (
+            f"{HOST} grants get-effective catalog {catalog} --principal data-engineers"
+            " --output json" in calls
+        )

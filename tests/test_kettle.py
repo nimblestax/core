@@ -63,10 +63,16 @@ def test_init_writes_the_day_folders_and_prints_what_to_create_and_how_to_upload
             "orders",
             "product_prices",
         ]
-    assert "  Volumes:\n    dev_sales.bronze.landing\n" in result.stdout
+    assert (
+        "  Volumes:\n    dev_square.bronze.landing\n    dev_shopify.bronze.landing\n"
+    ) in result.stdout
     assert (
         "  nsx databricks fs cp --recursive data/day-1/orders"
-        " dbfs:/Volumes/dev_sales/bronze/landing/orders\n"
+        " dbfs:/Volumes/dev_square/bronze/landing/orders\n"
+    ) in result.stdout
+    assert (
+        "  nsx databricks fs cp --recursive data/day-1/customers"
+        " dbfs:/Volumes/dev_shopify/bronze/landing/customers\n"
     ) in result.stdout
 
 
@@ -124,7 +130,8 @@ def rows(day: str, source: str) -> list[dict]:
 
 
 def silver(source: str) -> dict:
-    config = yaml.safe_load((KETTLE / f"domains/sales/sources/{source}.yaml").read_text())
+    [file] = KETTLE.glob(f"systems/*/sources/{source}.yaml")
+    config = yaml.safe_load(file.read_text())
     return config.get("silver", {})
 
 

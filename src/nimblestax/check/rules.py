@@ -6,9 +6,8 @@ from nimblestax.kinds import model as model_kind
 from nimblestax.kinds import seed as seed_kind
 from nimblestax.kinds import source as source_kind
 from nimblestax.kinds.model import Model, References
-from nimblestax.kinds.platform import SHARED_DOMAIN
+from nimblestax.kinds.platform import SHARED_DOMAIN, Platform
 from nimblestax.kinds.seed import Seed
-from nimblestax.kinds.source import Source
 from nimblestax.load.project import Project
 from nimblestax.names import Table
 
@@ -29,7 +28,7 @@ def check(project: Project) -> list[Diagnostic]:
         streams = _resolved(project, query.streams)
         # A loop across Domains needs a read of another Domain's gold, which is its own failure.
         reads[_gold(project, model)] = {
-            read for read in found if read.domain == model.domain.lower()
+            read for read in found if read.system_or_domain == model.domain.lower()
         }
         diagnostics += _reads(project, known, file, query)
         diagnostics += _build_order(project, known, model, file, found, streams)
@@ -45,7 +44,7 @@ def check(project: Project) -> list[Diagnostic]:
         diagnostics
         + _referenced_tables(project, known)
         + _cycles(project, reads)
-        + _seeds_named_like_sources(project)
+        + _seeds_named_like_gold_models(project)
         + _named_like_a_quarantine(project)
     )
 
@@ -104,16 +103,16 @@ def _build_order(
     reads: dict[Table, sql.Found],
     streams: dict[Table, sql.Found],
 ) -> list[Diagnostic]:
-    """A Gold Model reads silver and gold, never bronze. Its own Domain's are all open to it, but
-    from other Domains it reads only Exported silver and the Shared Domain's gold.
+    """A Gold Model reads silver and gold, never bronze. It reads any Source System's silver and
+    its own Domain's gold, and from other Domains only the Shared Domain's gold.
 
     So every read points to a step built earlier, and Domains can't read each other in a loop.
     """
     bronze, silver = (layer.lower() for layer in project.platform.source_layers)
     domain = model.domain.lower()
-    published = _published(project, known, domain)
+    shared = _shared_gold(project, known, domain)
     upserts = {
-        Table(source.domain, silver, source.name)
+        Table(source.system, silver, source.name)
         for source in project.sources
         if source.silver.keys
     }
@@ -122,33 +121,25 @@ def _build_order(
         if read not in known:
             continue  # Reported as a table that isn't in the project.
         if read.layer == bronze:
-            silver_of = Table(read.domain, silver, read.entity)
+            silver_of = Table(read.system_or_domain, silver, read.entity)
             diagnostics.append(_bronze_read(file, written, _logical(project, silver_of)))
-        elif read.domain != domain and read not in published:
-            if read.layer == silver:
-                diagnostics.append(_private_silver(file, written, read))
-            else:
-                diagnostics.append(_other_domains_gold(file, written, read))
+        elif read.layer != silver and read.system_or_domain != domain and read not in shared:
+            diagnostics.append(_other_domains_gold(file, written, read))
         elif read in streams and read in upserts:
             diagnostics.append(_stream_of_upsert(file, streams[read]))
     return diagnostics
 
 
-def _published(project: Project, known: set[Table], domain: str) -> set[Table]:
-    """What a Gold Model in `domain` may read from other Domains."""
-    silver = project.platform.source_layers[1]
-    tables = (*project.sources, *project.seeds)
-    published = {Table(table.domain, silver, table.name) for table in tables if _is_exported(table)}
-    if domain != SHARED_DOMAIN:
-        model_layers = {layer.lower() for layer in project.platform.model_layers}
-        published |= {
-            name for name in known if name.domain == SHARED_DOMAIN and name.layer in model_layers
-        }
-    return published
-
-
-def _is_exported(table: Source | Seed) -> bool:
-    return table.silver.export if isinstance(table, Source) else table.export
+def _shared_gold(project: Project, known: set[Table], domain: str) -> set[Table]:
+    """The Shared Domain's gold, which a Gold Model in any other Domain may read."""
+    if domain == SHARED_DOMAIN:
+        return set()
+    model_layers = {layer.lower() for layer in project.platform.model_layers}
+    return {
+        name
+        for name in known
+        if name.system_or_domain == SHARED_DOMAIN and name.layer in model_layers
+    }
 
 
 def _materialized_views(project: Project) -> set[Table]:
@@ -156,8 +147,7 @@ def _materialized_views(project: Project) -> set[Table]:
 
     A Gold Model whose SQL can't be read is left out, because it's reported on its own.
     """
-    silver = project.platform.source_layers[1]
-    views = {Table(seed.domain, silver, seed.name) for seed in project.seeds}
+    views = {_seeded(project, seed) for seed in project.seeds}
     for model in project.models:
         try:
             streaming = sql.streams(model.query)
@@ -203,26 +193,13 @@ def _bronze_read(file: str, written: sql.Found, silver: str) -> Diagnostic:
     )
 
 
-def _private_silver(file: str, written: sql.Found, read: Table) -> Diagnostic:
-    return error(
-        "NSX209",
-        file,
-        f"{written.text} is silver the {read.domain} Domain hasn't Exported,"
-        " so only that Domain reads it.",
-        f"Ask the {read.domain} Domain's owner to Export it, with `export: true` under a"
-        " Source's `silver:` or in a Seed, or read a table it has Exported.",
-        written.line,
-    )
-
-
 def _other_domains_gold(file: str, written: sql.Found, read: Table) -> Diagnostic:
     return error(
         "NSX209",
         file,
-        f"{written.text} is the {read.domain} Domain's gold. Nobody reads another Domain's gold,"
-        " so each Domain can change its own.",
-        f"Build it from silver the {read.domain} Domain has Exported, or move what's shared"
-        " into the Shared Domain.",
+        f"{written.text} is the {read.system_or_domain} Domain's gold. Nobody reads another"
+        " Domain's gold, so each Domain can change its own.",
+        "Build it from a Source System's silver, or move what's shared into the Shared Domain.",
         written.line,
     )
 
@@ -308,52 +285,55 @@ def _tables(project: Project) -> set[Table]:
     tables = set()
     for source in project.sources:
         for layer in project.platform.source_layers:
-            tables.add(Table(source.domain, layer, source.name))
+            tables.add(Table(source.system, layer, source.name))
         if source.silver.quarantining:
             silver = project.platform.source_layers[1]
-            tables.add(Table(source.domain, silver, source.quarantine))
+            tables.add(Table(source.system, silver, source.quarantine))
     for seed in project.seeds:
-        tables.add(Table(seed.domain, project.platform.source_layers[1], seed.name))
+        tables.add(_seeded(project, seed))
     for model in project.models:
         tables.add(_gold(project, model))
     return tables
 
 
-def _seeds_named_like_sources(project: Project) -> list[Diagnostic]:
-    silver = project.platform.source_layers[1]
-    sources = {(source.domain, source.name) for source in project.sources}
+def _seeded(project: Project, seed: Seed) -> Table:
+    return Table(seed.domain, project.platform.seed_layer, seed.name)
+
+
+def _seeds_named_like_gold_models(project: Project) -> list[Diagnostic]:
+    """A Seed lands in its Domain's model Layer, beside the Gold Models there."""
+    models = {_gold(project, model) for model in project.models}
     return [
         error(
             "NSX202",
             seed.config_file.relative_to(project.root).as_posix(),
-            f"{_logical(project, Table(seed.domain, silver, seed.name))} is both a Seed and a"
-            " Source.",
-            "Rename the Seed or the Source, so each has its own table.",
+            f"{_logical(project, _seeded(project, seed))} is both a Seed and a Gold Model.",
+            "Rename the Seed or the Gold Model, so each has its own table.",
         )
         for seed in project.seeds
-        if (seed.domain, seed.name) in sources
+        if _seeded(project, seed) in models
     ]
 
 
 def _named_like_a_quarantine(project: Project) -> list[Diagnostic]:
-    """A Source's Quarantine table is in silver's schema, so no other table may take its name."""
+    """A Source's Quarantine table is in silver's schema, so no other Source may take its name."""
     silver = project.platform.source_layers[1]
     quarantines = {
-        (source.domain, source.quarantine): source.name
+        (source.system, source.quarantine): source.name
         for source in project.sources
         if source.silver.quarantining
     }
     return [
         error(
             "NSX202",
-            table.config_file.relative_to(project.root).as_posix(),
-            f"{_logical(project, Table(table.domain, silver, table.name))} is also the"
+            source.config_file.relative_to(project.root).as_posix(),
+            f"{_logical(project, Table(source.system, silver, source.name))} is also the"
             " Quarantine table"
-            f" of the Source {quarantines[(table.domain, table.name)]}.",
+            f" of the Source {quarantines[(source.system, source.name)]}.",
             "Rename this file, so each table has its own name.",
         )
-        for table in (*project.sources, *project.seeds)
-        if (table.domain, table.name) in quarantines
+        for source in project.sources
+        if (source.system, source.name) in quarantines
     ]
 
 
@@ -395,16 +375,17 @@ def _wrong_parts(
     project: Project, known: set[Table], read: sql.Written
 ) -> tuple[list[str], list[str]]:
     """What's wrong with a Logical Name, and how to fix each, read in the project's Naming Style:
-    the same patterns that build Logical Names say which part is the Domain and which the Layer.
+    the same patterns that build Logical Names say which part is the Source System or Domain,
+    and which the Layer.
 
     Each problem says what doesn't exist and what does, and never guesses what was meant.
     """
     platform = project.platform
     declared = {
-        "{domain}": (
-            "Domain",
-            [domain.lower() for domain in platform.domains],
-            "Correct the Domain, or add it to `domains:` in the Platform Contract.",
+        "{system_or_domain}": (
+            "Source System or Domain",
+            [name.lower() for name in (*platform.systems, *platform.domains)],
+            "Correct it, or add it to `systems:` or `domains:` in the Platform Contract.",
         ),
         "{layer}": (
             "Layer",
@@ -429,40 +410,51 @@ def _wrong_parts(
     if unknown:
         return (
             [
-                f"`{part}` isn't a {noun} in this project. Its {_listed(noun, valid)}."
+                f"`{part}` isn't a {noun} in this project. {_declared(platform, noun, valid)}."
                 for part, noun, valid, _ in unknown
             ],
             [fix for *_, fix in unknown],
         )
-    # A part that holds both, as `{domain}_{layer}` does, is never split at an underscore to
-    # guess which half is wrong: the message lists the prefixes the project has instead.
+    # A part that holds both, as `{system_or_domain}_{layer}` does, is never split at an
+    # underscore to guess which half is wrong: the message lists the prefixes the project has.
     pairings = [
-        ".".join(names.logical_prefix(platform.naming.style, domain, layer))
-        for domain in declared["{domain}"][1]
-        for layer in declared["{layer}"][1]
+        ".".join(names.logical_prefix(platform.naming.style, system_or_domain, layer))
+        for system_or_domain, layer in platform.pairings
     ]
     return (
         [
-            f"`{'.'.join(prefix)}` isn't a Domain and Layer in this project. Its Domains and"
-            f" Layers are written {_listed_items(pairings)}."
+            f"`{'.'.join(prefix)}` isn't a Source System's or Domain's Layer in this project."
+            f" Its Layers are written {_listed_items(pairings)}."
         ],
         [
-            "Correct the name to one of these, or add its Domain to `domains:` or its Layer to"
-            " `naming.layers.models` in the Platform Contract."
+            "Correct the name to one of these, or add its Source System to `systems:`, its"
+            " Domain to `domains:` or its Layer to `naming.layers.models` in the Platform"
+            " Contract."
         ],
     )
 
 
+def _declared(platform: Platform, noun: str, valid: list[str]) -> str:
+    """What the project declares for one part of a Logical Name."""
+    if noun == "Layer":
+        return f"Its {_listed(noun, valid)}"
+    systems = [system.lower() for system in platform.systems]
+    domains = [domain.lower() for domain in platform.domains]
+    if not systems:
+        return f"Its {_listed('Domain', domains)}"
+    return f"Its {_listed('Source System', systems)}, and its {_listed('Domain', domains)}"
+
+
 def _makers(project: Project, table: Table) -> str:
     """What makes a table in a Layer, and the folder it goes in."""
-    bronze, silver = (layer.lower() for layer in project.platform.source_layers)
-    domain = f"domains/{table.domain}"
-    source = f"a Source in `{domain}/{source_kind.FOLDER}/`"
-    if table.layer == bronze:
-        return source
-    if table.layer == silver:
-        return f"{source} or a Seed in `{domain}/{seed_kind.FOLDER}/`"
-    return f"a Gold Model in `{domain}/{model_kind.FOLDER}/{table.layer}/`"
+    platform = project.platform
+    if table.layer in (layer.lower() for layer in platform.source_layers):
+        return f"a Source in `systems/{table.system_or_domain}/{source_kind.FOLDER}/`"
+    domain = f"domains/{table.system_or_domain}"
+    model = f"a Gold Model in `{domain}/{model_kind.FOLDER}/{table.layer}/`"
+    if table.layer == platform.seed_layer.lower():
+        return f"{model} or a Seed in `{domain}/{seed_kind.FOLDER}/`"
+    return model
 
 
 def _listed(noun: str, items: list[str]) -> str:
@@ -544,9 +536,12 @@ def _logical(project: Project, table: Table) -> str:
 
 
 def _example(project: Project) -> str:
-    """A Logical Name to show in a fix: the first Domain's silver `orders`."""
-    domain = project.platform.domains[0] if project.platform.domains else "sales"
-    return _logical(project, Table(domain, project.platform.source_layers[1], "orders"))
+    """A Logical Name to show in a fix: the first Source System's silver `orders`, or with
+    none, the first Domain's gold `orders`."""
+    platform = project.platform
+    if platform.systems:
+        return _logical(project, Table(platform.systems[0], platform.source_layers[1], "orders"))
+    return _logical(project, Table(platform.domains[0], platform.model_layers[0], "orders"))
 
 
 def _unqualified(project: Project, file: str, name: sql.Found) -> Diagnostic:

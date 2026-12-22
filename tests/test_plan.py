@@ -19,7 +19,7 @@ ROOT = "/Workspace/Users/ci@example.com/.bundle/sales_platform/{target}"
 FCT_ORDERS = "domains/sales/models/gold/fct_orders.sql"
 DIM_DATE = "domains/sales/models/gold/dim_date.sql"
 FROM_FCT_ORDERS = "SELECT order_id\nFROM sales.gold.fct_orders\n"
-WITH_TAX = "SELECT order_id, amount, amount * 0.1 AS tax\nFROM sales.silver.orders\n"
+WITH_TAX = "SELECT order_id, amount, amount * 0.1 AS tax\nFROM shop.silver.orders\n"
 
 
 class FakeWorkspace:
@@ -163,9 +163,9 @@ def test_an_unchanged_project_plans_nothing(project: Path, workspace: FakeWorksp
 @pytest.mark.parametrize(
     "changed",
     [
-        "SELECT order_id, amount\nFROM sales.silver.orders\nWHERE amount > 0\n",
-        "SELECT order_id\nFROM sales.silver.orders\n",
-        "SELECT order_id, amount * 100 AS amount\nFROM sales.silver.orders\n",
+        "SELECT order_id, amount\nFROM shop.silver.orders\nWHERE amount > 0\n",
+        "SELECT order_id\nFROM shop.silver.orders\n",
+        "SELECT order_id, amount * 100 AS amount\nFROM shop.silver.orders\n",
         f"{WITH_TAX}WHERE amount > 0\n",
     ],
     ids=["filter", "dropped-column", "changed-column", "new-column-and-filter"],

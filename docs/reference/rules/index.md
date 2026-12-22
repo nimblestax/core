@@ -30,7 +30,7 @@ A Rule's ID is `NSX` plus three digits, and its first digit is its series. Each 
 | [`NSX117`](nsx117.md) | `invalid-name` | A config file's name isn't an identifier, so the table named after it can't be written in SQL: it must hold only letters, digits and underscores, and not start with a digit. |
 | [`NSX118`](nsx118.md) | `invalid-delete-when` | A Source's `silver.delete_when` isn't one SQL condition on one row, for the same reasons as `NSX116`. |
 | [`NSX119`](nsx119.md) | `invalid-sequence-by` | A Source's `silver.sequence_by` isn't one SQL expression on one row, such as `updated_at` or `struct(updated_at, seq)`: it doesn't parse, or it holds a query, an aggregate, a window function, a comment or an alias. |
-| [`NSX120`](nsx120.md) | `duplicate-config-file` | Two config files share a name in one Domain's Layer: in one folder, such as `orders.yaml` and `orders.yml`, or in two folders, such as `sources/erp/orders.yaml` and `sources/crm/orders.yaml`. Nimblestax reads either ending, and writes `.yaml`. |
+| [`NSX120`](nsx120.md) | `duplicate-config-file` | Two config files share a name in one Source System's or Domain's Layer: in one folder, such as `orders.yaml` and `orders.yml`, or in two folders, such as `sources/erp/orders.yaml` and `sources/crm/orders.yaml`. Nimblestax reads either ending, and writes `.yaml`. |
 | [`NSX121`](nsx121.md) | `unlisted-domain-folder` | A folder under `domains/` isn't listed in `domains` in `nimblestax.platform.yaml`, in the same case, so nothing in it is validated or deployed. |
 | [`NSX122`](nsx122.md) | `dev-host-missing` | `nimblestax.platform.yaml` has no `host` on the Development Environment. In a version 1 file, which knows Environments by name, it has no `host` on `dev`. |
 | [`NSX123`](nsx123.md) | `two-default-environments` | More than one Environment in `nimblestax.platform.yaml` sets `default: true`. |
@@ -43,20 +43,21 @@ A Rule's ID is `NSX` plus three digits, and its first digit is its series. Each 
 | [`NSX132`](nsx132.md) | `environment-name-not-an-identifier` | An Environment's name in `nimblestax.platform.yaml` isn't an identifier: letters, digits and underscores, starting with a letter or underscore. |
 | [`NSX133`](nsx133.md) | `reserved-environment-name` | An Environment is named `preview`. |
 | [`NSX134`](nsx134.md) | `domain-named-like-a-layer` | A Domain in `domains` has the name of a source Layer, `bronze` or `silver`, or of a model Layer in `naming.layers.models`, in any case. |
+| [`NSX135`](nsx135.md) | `source-in-a-domain` | A Source's config file is under a Domain's `sources/` folder. |
 
 ## `NSX2xx` SQL and reads between tables
 
 | Rule | Name | What it checks |
 | --- | --- | --- |
 | [`NSX201`](nsx201.md) | `unresolved-logical-name` | SQL reads a table that isn't in the project. |
-| [`NSX202`](nsx202.md) | `duplicate-table` | A Seed and a Source in one Domain share a name, so they would be one table. |
+| [`NSX202`](nsx202.md) | `duplicate-table` | A Seed and a Gold Model in one Domain's Layer share a name, or a Source has the name of another Source's Quarantine table, so they would be one table. |
 | [`NSX203`](nsx203.md) | `unparseable-sql` | A Gold Model's SQL doesn't parse as one Databricks SQL query. |
 | [`NSX204`](nsx204.md) | `computed-table-name` | SQL builds a table name when it runs, such as `IDENTIFIER(...)`, so Nimblestax can't see what it reads. |
 | [`NSX205`](nsx205.md) | `real-table-name` | SQL reads a real table name, which names one Environment, instead of its Logical Name. |
 | [`NSX206`](nsx206.md) | `file-read` | A Gold Model reads files or external data, such as `read_files(...)` or ``parquet.`/path` ``, instead of a table. |
 | [`NSX207`](nsx207.md) | `raw-string-placeholder` | A raw string in a Gold Model's SQL, such as `r'${env}'`, holds `${`. |
 | [`NSX208`](nsx208.md) | `model-cycle` | Gold Models read themselves, or each other in a loop, so none of them can run first. |
-| [`NSX209`](nsx209.md) | `cross-domain-read` | A Gold Model reads another Domain's gold, or silver that Domain hasn't Exported. |
+| [`NSX209`](nsx209.md) | `cross-domain-read` | A Gold Model reads another Domain's gold, other than the Shared Domain's. |
 | [`NSX210`](nsx210.md) | `read-against-build-order` | A Gold Model reads bronze. |
 | [`NSX211`](nsx211.md) | `stream-of-upsert-silver` | A Gold Model reads silver that has `keys` with `STREAM(...)`. |
 | [`NSX212`](nsx212.md) | `stream-of-materialized-view` | A Gold Model reads a Seed, or a Gold Model that doesn't stream, with `STREAM(...)`. |

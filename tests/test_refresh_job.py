@@ -39,12 +39,17 @@ def add_domain(project: Path, domain: str) -> None:
     platform.write_text(platform.read_text().replace("  - sales\n", f"  - sales\n  - {domain}\n"))
 
 
-def write_source(project: Path, domain: str, name: str, silver: str = "") -> None:
-    folder = project / "domains" / domain / "sources"
+def write_source(project: Path, system: str, name: str) -> None:
+    """A Source in a Source System, listed in the Platform Contract if it isn't already."""
+    platform = project / "nimblestax.platform.yaml"
+    if f"  - {system}\n" not in platform.read_text():
+        text = platform.read_text().replace("  - shop\n", f"  - shop\n  - {system}\n")
+        platform.write_text(text)
+    folder = project / "systems" / system / "sources"
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"{name}.yaml").write_text(
-        f"kind: source\nversion: 1\npath: /Volumes/{{env}}_{domain}/bronze/landing/{name}\n"
-        f"format: json\n{silver}"
+        f"kind: source\nversion: 1\npath: /Volumes/{{env}}_{system}/bronze/landing/{name}\n"
+        "format: json\n"
     )
 
 
@@ -78,51 +83,51 @@ def waits_for(bundle: dict) -> dict[str, set[str]]:
     }
 
 
-def test_a_domain_waits_for_another_only_where_it_reads_that_domains_exported_silver(
-    project: Path,
-):
-    write_source(project, "finance", "invoices", "silver:\n  export: true\n")
-    write_source(project, "finance", "ledger")
-    write_model(project, "finance", "fct_ledger", "SELECT * FROM finance.silver.ledger")
+def test_a_domain_waits_only_for_the_source_systems_whose_silver_it_reads(project: Path):
+    write_source(project, "billing", "invoices")
+    write_source(project, "billing", "ledger")
+    write_source(project, "crm", "contacts")
+    write_model(project, "finance", "fct_ledger", "SELECT * FROM billing.silver.ledger")
     write_model(
         project,
         "sales",
         "fct_revenue",
-        "SELECT o.order_id FROM sales.silver.orders o JOIN finance.silver.invoices i"
+        "SELECT o.order_id FROM shop.silver.orders o JOIN billing.silver.invoices i"
         " ON o.order_id = i.order_id",
     )
 
     assert waits_for(compiled(project)) == {
-        "sales_ingest": set(),
-        "sales_gold": {"sales_ingest", "finance_ingest"},
-        "finance_ingest": set(),
-        "finance_gold": {"finance_ingest"},
+        "shop_ingest": set(),
+        "billing_ingest": set(),
+        "crm_ingest": set(),
+        "sales_gold": {"shop_ingest", "billing_ingest"},
+        "finance_gold": {"billing_ingest"},
     }
 
 
 def test_unrelated_domains_share_no_task_dependency(project: Path):
-    write_source(project, "finance", "ledger")
-    write_model(project, "finance", "fct_ledger", "SELECT * FROM finance.silver.ledger")
+    write_source(project, "billing", "ledger")
+    write_model(project, "finance", "fct_ledger", "SELECT * FROM billing.silver.ledger")
 
     assert waits_for(compiled(project)) == {
-        "sales_ingest": set(),
-        "sales_gold": {"sales_ingest"},
-        "finance_ingest": set(),
-        "finance_gold": {"finance_ingest"},
+        "shop_ingest": set(),
+        "billing_ingest": set(),
+        "sales_gold": {"shop_ingest"},
+        "finance_gold": {"billing_ingest"},
     }
 
 
 def test_a_domain_that_reads_the_shared_domains_gold_waits_for_it(project: Path):
     add_domain(project, "shared")
-    write_source(project, "shared", "calendar")
-    write_model(project, "shared", "dim_calendar", "SELECT * FROM shared.silver.calendar")
+    write_source(project, "calendar", "days")
+    write_model(project, "shared", "dim_calendar", "SELECT * FROM calendar.silver.days")
     write_model(project, "finance", "fct_days", "SELECT * FROM shared.gold.dim_calendar")
 
     assert waits_for(compiled(project)) == {
-        "sales_ingest": set(),
-        "sales_gold": {"sales_ingest"},
-        "shared_ingest": set(),
-        "shared_gold": {"shared_ingest"},
+        "shop_ingest": set(),
+        "calendar_ingest": set(),
+        "sales_gold": {"shop_ingest"},
+        "shared_gold": {"calendar_ingest"},
         "finance_gold": {"shared_gold"},
     }
 
@@ -163,7 +168,7 @@ def test_environments_in_one_workspace_each_get_their_own_job_and_pipelines(
         [job] = resources["jobs"].values()
         pipelines = {pipeline["name"] for pipeline in resources["pipelines"].values()}
         assert job["name"] == f"{name}_{env}_refresh"
-        assert pipelines == {f"{name}_{env}_sales_ingest", f"{name}_{env}_sales_gold"}
+        assert pipelines == {f"{name}_{env}_shop_ingest", f"{name}_{env}_sales_gold"}
 
 
 DAILY = "    schedule:\n      cron: 0 0 6 * * ?\n      timezone: Australia/Sydney\n"

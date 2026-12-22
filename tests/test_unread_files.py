@@ -42,10 +42,10 @@ def compiled(project: Path) -> str:
 
 
 def test_a_yml_source_is_read_like_a_yaml_one(project: Path):
-    sources = project / "domains/sales/sources"
+    sources = project / "systems/shop/sources"
     (sources / "orders.yaml").rename(sources / "orders.yml")
 
-    assert "STREAMING TABLE dev_sales.bronze.orders" in compiled(project)
+    assert "STREAMING TABLE dev_shop.bronze.orders" in compiled(project)
 
 
 def test_a_yml_model_is_read_and_its_sql_has_a_config_file(project: Path):
@@ -55,21 +55,23 @@ def test_a_yml_model_is_read_and_its_sql_has_a_config_file(project: Path):
     assert "MATERIALIZED VIEW dev_sales.gold.fct_orders" in compiled(project)
 
 
-@pytest.mark.parametrize("folder", ["sources", "seeds", "models/gold"])
+@pytest.mark.parametrize(
+    "folder", ["systems/shop/sources", "domains/sales/seeds", "domains/sales/models/gold"]
+)
 def test_a_name_with_both_a_yaml_and_a_yml_file_fails_once(project: Path, folder: str):
-    (project / "domains/sales" / folder).mkdir(parents=True, exist_ok=True)
+    (project / folder).mkdir(parents=True, exist_ok=True)
     for suffix in (".yaml", ".yml"):
-        (project / "domains/sales" / folder / f"extra{suffix}").write_text("kind: source\n")
+        (project / folder / f"extra{suffix}").write_text("kind: source\n")
 
     [failure] = failures(project, "NSX120")
 
     assert failure["name"] == "duplicate-config-file"
-    assert failure["file"] == f"domains/sales/{folder}/extra.yml"
+    assert failure["file"] == f"{folder}/extra.yml"
     assert "extra.yaml" in failure["message"]
 
 
 def test_a_domain_folder_the_platform_contract_does_not_list_fails(project: Path):
-    (project / "domains/hr/sources").mkdir(parents=True)
+    (project / "domains/hr/models/gold").mkdir(parents=True)
 
     [failure] = failures(project, "NSX121")
 
@@ -90,7 +92,7 @@ def test_a_domain_listed_in_another_case_does_not_name_its_folder(project: Path)
 
 
 def test_every_listed_domain_folder_and_yaml_file_passes(project: Path):
-    (project / "domains/hr/sources").mkdir(parents=True)
+    (project / "domains/hr/models/gold").mkdir(parents=True)
     list_domains(project, "sales", "hr")
     (project / "domains/.DS_Store").write_text("")
 

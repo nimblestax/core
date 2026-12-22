@@ -12,6 +12,8 @@ naming:
   style: system-and-domain-catalogs
   layers:
     models: [gold]
+systems:
+  - shop
 domains:
   - sales
   - finance

@@ -95,9 +95,9 @@ def init(project: Path, style: str) -> Path:
 @pytest.mark.parametrize(
     ("style", "logical", "real"),
     [
-        ("layer-catalogs", "silver.sales.orders", "dev_silver.sales.orders"),
-        ("system-and-domain-catalogs", "sales.silver.orders", "dev_sales.silver.orders"),
-        ("environment-catalogs", "sales_silver.orders", "dev.sales_silver.orders"),
+        ("layer-catalogs", "silver.shop.orders", "dev_silver.shop.orders"),
+        ("system-and-domain-catalogs", "shop.silver.orders", "dev_shop.silver.orders"),
+        ("environment-catalogs", "shop_silver.orders", "dev.shop_silver.orders"),
     ],
 )
 def test_the_starter_gold_model_reads_the_styles_logical_name_and_compiles_to_the_real_one(
@@ -124,23 +124,23 @@ def failures(project: Path) -> list[dict]:
     [
         (
             "layer-catalogs",
-            "sales.silver.orders",
+            "shop.silver.orders",
             "system-and-domain-catalogs",
-            "silver.sales.orders",
+            "silver.shop.orders",
         ),
-        ("layer-catalogs", "sales_silver.orders", "environment-catalogs", "silver.sales.orders"),
+        ("layer-catalogs", "shop_silver.orders", "environment-catalogs", "silver.shop.orders"),
         (
             "system-and-domain-catalogs",
-            "silver.sales.orders",
+            "silver.shop.orders",
             "layer-catalogs",
-            "sales.silver.orders",
+            "shop.silver.orders",
         ),
-        ("environment-catalogs", "silver.sales.orders", "layer-catalogs", "sales_silver.orders"),
+        ("environment-catalogs", "silver.shop.orders", "layer-catalogs", "shop_silver.orders"),
         (
             "environment-catalogs",
-            "sales.silver.orders",
+            "shop.silver.orders",
             "system-and-domain-catalogs",
-            "sales_silver.orders",
+            "shop_silver.orders",
         ),
     ],
 )
@@ -163,26 +163,26 @@ def test_a_logical_name_in_another_styles_shape_fails_naming_the_right_spelling(
 
 def test_a_two_part_name_is_a_logical_name_only_under_environment_catalogs(tmp_path: Path):
     project = init(tmp_path, "layer-catalogs")
-    (project / STARTER_SQL).write_text("SELECT order_id, amount\nFROM sales.orders\n")
+    (project / STARTER_SQL).write_text("SELECT order_id, amount\nFROM shop.orders\n")
 
     [failure] = failures(project)
 
     assert failure["rule"] == "NSX201"
-    assert "Write the table as a Logical Name, such as silver.sales.orders" in failure["fix"]
+    assert "Write the table as a Logical Name, such as silver.shop.orders" in failure["fix"]
 
 
 def test_a_column_qualified_by_a_two_part_logical_name_compiles_to_the_real_table(tmp_path: Path):
     project = init(tmp_path, "environment-catalogs")
     (project / STARTER_SQL).write_text(
-        "SELECT sales_silver.orders.order_id, amount\n"
-        "FROM sales_silver.orders -- not sales_silver.orders in a comment\n"
+        "SELECT shop_silver.orders.order_id, amount\n"
+        "FROM shop_silver.orders -- not shop_silver.orders in a comment\n"
     )
 
     compiled = nsx(project, "compile", "--env", "dev")
 
     assert compiled.exit_code == 0, compiled.output
-    assert "SELECT dev.sales_silver.orders.order_id, amount\n" in compiled.stdout
-    assert "FROM dev.sales_silver.orders -- not sales_silver.orders in a comment\n" in (
+    assert "SELECT dev.shop_silver.orders.order_id, amount\n" in compiled.stdout
+    assert "FROM dev.shop_silver.orders -- not shop_silver.orders in a comment\n" in (
         compiled.stdout
     )
 
@@ -190,8 +190,8 @@ def test_a_column_qualified_by_a_two_part_logical_name_compiles_to_the_real_tabl
 @pytest.mark.parametrize(
     ("style", "bronze", "silver"),
     [
-        ("layer-catalogs", "bronze.sales.orders", "silver.sales.orders"),
-        ("environment-catalogs", "sales_bronze.orders", "sales_silver.orders"),
+        ("layer-catalogs", "bronze.shop.orders", "silver.shop.orders"),
+        ("environment-catalogs", "shop_bronze.orders", "shop_silver.orders"),
     ],
 )
 def test_rule_messages_write_logical_names_in_the_projects_style(
@@ -210,13 +210,11 @@ def test_a_references_test_names_its_table_by_a_two_part_logical_name(tmp_path: 
     project = init(tmp_path, "environment-catalogs")
     config = project / "domains/sales/models/gold/fct_orders.yaml"
     config.write_text(
-        config.read_text() + "tests:\n  - references: {column: order_id, to: sales_silver.orders}\n"
+        config.read_text() + "tests:\n  - references: {column: order_id, to: shop_silver.orders}\n"
     )
     assert nsx(project, "validate").exit_code == 0
 
-    config.write_text(
-        config.read_text().replace("to: sales_silver.orders", "to: sales_silver.nope")
-    )
+    config.write_text(config.read_text().replace("to: shop_silver.orders", "to: shop_silver.nope"))
     [failure] = failures(project)
     assert failure["rule"] == "NSX213"
     assert "such as `shared_gold.dim_customers`" in failure["fix"]
@@ -230,8 +228,8 @@ def test_the_build_packages_tables_are_keyed_by_logical_name(tmp_path: Path):
     assert compiled.exit_code == 0, compiled.output
     record = json.loads((project / "build/nimblestax.package.json").read_text())
     assert set(record["tables"]) == {
-        "bronze.sales.orders",
-        "silver.sales.orders",
+        "bronze.shop.orders",
+        "silver.shop.orders",
         "gold.sales.fct_orders",
         "gold.sales.dim_date",
     }
@@ -243,18 +241,18 @@ def test_a_references_tests_to_in_another_styles_shape_fails_naming_the_right_sp
     project = init(tmp_path, "layer-catalogs")
     config = project / "domains/sales/models/gold/fct_orders.yaml"
     config.write_text(
-        config.read_text() + "tests:\n  - references: {column: order_id, to: sales.silver.orders}\n"
+        config.read_text() + "tests:\n  - references: {column: order_id, to: shop.silver.orders}\n"
     )
 
     [failure] = failures(project)
 
     assert failure["rule"] == "NSX213"
     assert failure["message"] == (
-        "`references(order_id, to: sales.silver.orders.order_id)` refers to"
-        " `sales.silver.orders`, a Logical Name under `system-and-domain-catalogs`, and this"
+        "`references(order_id, to: shop.silver.orders.order_id)` refers to"
+        " `shop.silver.orders`, a Logical Name under `system-and-domain-catalogs`, and this"
         " project's Naming Style is `layer-catalogs`."
     )
     assert (
         failure["fix"]
-        == "Write `to` as `silver.sales.orders`, its Logical Name under `layer-catalogs`."
+        == "Write `to` as `silver.shop.orders`, its Logical Name under `layer-catalogs`."
     )

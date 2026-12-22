@@ -9,8 +9,8 @@ SELECT
   o.product_id,
   o.quantity,
   o.amount
-FROM sales.silver.orders AS o
+FROM square.silver.orders AS o
 LEFT JOIN shared.gold.dim_customers AS c
   ON o.customer_id = c.customer_id
-LEFT JOIN sales.silver.regions AS r
+LEFT JOIN sales.gold.regions AS r
   ON o.region_code = r.region_code

@@ -38,18 +38,18 @@ def test_layer_catalogs_writes_its_style_and_resolves_a_logical_name(tmp_path: P
     add_environment(tmp_path, "prod")
     compiled = nsx(tmp_path, "compile", "--env", "prod")
     assert compiled.exit_code == 0, compiled.output
-    assert "STREAMING TABLE prod_silver.sales.orders" in compiled.stdout
+    assert "STREAMING TABLE prod_silver.shop.orders" in compiled.stdout
 
 
 STYLES = [
-    ("system-and-domain-catalogs", "prod_sales.silver.orders"),
-    ("layer-catalogs", "prod_silver.sales.orders"),
-    ("environment-catalogs", "prod.sales_silver.orders"),
+    ("system-and-domain-catalogs", "prod_shop.silver.orders"),
+    ("layer-catalogs", "prod_silver.shop.orders"),
+    ("environment-catalogs", "prod.shop_silver.orders"),
 ]
 PATHS = {
-    "system-and-domain-catalogs": "/Volumes/{env}_sales/bronze/landing/orders",
-    "layer-catalogs": "/Volumes/{env}_bronze/sales/landing/orders",
-    "environment-catalogs": "/Volumes/{env}/sales_bronze/landing/orders",
+    "system-and-domain-catalogs": "/Volumes/{env}_shop/bronze/landing/orders",
+    "layer-catalogs": "/Volumes/{env}_bronze/shop/landing/orders",
+    "environment-catalogs": "/Volumes/{env}/shop_bronze/landing/orders",
 }
 
 
@@ -58,20 +58,28 @@ def test_each_style_writes_only_its_name_and_compiles(tmp_path: Path, style: str
     assert init(tmp_path, "--naming-style", style).exit_code == 0
 
     contract = yaml.safe_load((tmp_path / PLATFORM).read_text())
-    assert set(contract) == {"kind", "version", "name", "environments", "naming", "domains"}
+    assert set(contract) == {
+        "kind",
+        "version",
+        "name",
+        "environments",
+        "naming",
+        "systems",
+        "domains",
+    }
     assert contract["naming"] == {"style": style, "layers": {"models": ["gold"]}}
     assert nsx(tmp_path, "validate").exit_code == 0
     add_environment(tmp_path, "prod")
     compiled = nsx(tmp_path, "compile", "--env", "prod").stdout
     assert f"STREAMING TABLE {silver}" in compiled
-    assert f"FROM {silver}" in compiled  # fct_orders reads `sales.silver.orders`.
+    assert f"FROM {silver}" in compiled  # fct_orders reads `shop.silver.orders`.
 
 
 @pytest.mark.parametrize("style", PATHS)
 def test_the_starter_source_path_follows_the_style(tmp_path: Path, style: str):
     init(tmp_path, "--naming-style", style)
 
-    source = yaml.safe_load((tmp_path / "domains/sales/sources/orders.yaml").read_text())
+    source = yaml.safe_load((tmp_path / "systems/shop/sources/orders.yaml").read_text())
     assert source["path"] == PATHS[style]
 
 
@@ -92,18 +100,18 @@ def test_the_starter_gold_models_sit_in_their_layer_folder(tmp_path: Path):
     [
         (
             "system-and-domain-catalogs",
-            ["dev_sales"],
-            ["dev_sales.bronze", "dev_sales.silver", "dev_sales.gold"],
+            ["dev_shop", "dev_sales"],
+            ["dev_shop.bronze", "dev_shop.silver", "dev_sales.gold"],
         ),
         (
             "layer-catalogs",
             ["dev_bronze", "dev_silver", "dev_gold"],
-            ["dev_bronze.sales", "dev_silver.sales", "dev_gold.sales"],
+            ["dev_bronze.shop", "dev_silver.shop", "dev_gold.sales"],
         ),
         (
             "environment-catalogs",
             ["dev"],
-            ["dev.sales_bronze", "dev.sales_silver", "dev.sales_gold"],
+            ["dev.shop_bronze", "dev.shop_silver", "dev.sales_gold"],
         ),
     ],
 )
@@ -124,7 +132,7 @@ def test_init_tells_a_person_what_to_create_and_that_any_style_fits_one_workspac
     result = init(tmp_path, "--naming-style", "layer-catalogs")
 
     assert result.exit_code == 0, result.output
-    for name in ("dev_silver", "dev_silver.sales", "dev_bronze.sales"):
+    for name in ("dev_silver", "dev_silver.shop", "dev_bronze.shop", "dev_gold.sales"):
         assert name in result.stdout
     assert "one workspace for all Environments" in result.stdout
 
@@ -142,7 +150,7 @@ def test_at_a_terminal_pressing_enter_takes_system_and_domain_catalogs(tmp_path:
     assert naming(tmp_path) == "system-and-domain-catalogs"
     for style in ("system-and-domain-catalogs", "layer-catalogs", "environment-catalogs"):
         assert style in result.output
-    assert "prod_silver.sales.orders" in result.output
+    assert "prod_silver.salesforce.accounts" in result.output
     assert result.output.count("one workspace for all Environments") == 2  # Prompt and output.
 
 

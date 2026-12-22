@@ -375,7 +375,7 @@ def _ask_naming_style() -> NamingStyle:
     typer.echo("Where should tables live? A silver orders table in prod would be:", err=True)
     for style in names.NAMING_STYLES:
         logical, real = names.example(style)
-        typer.echo(f"  {style:<28}{real:<28}written {logical}", err=True)
+        typer.echo(f"  {style:<28}{real:<33}written {logical}", err=True)
     typer.echo(ONE_WORKSPACE_OR_MANY, err=True)
     chosen = typer.prompt(
         "Naming Style",

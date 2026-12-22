@@ -14,7 +14,7 @@ from nimblestax.kinds.seed import _empty_filter
 runner = CliRunner()
 
 SEEDS = "domains/sales/seeds"
-COMPILED = "build/src/sales/ingest/countries.sql"
+COMPILED = "build/src/sales/gold/countries.sql"
 CONFIG = """kind: seed
 version: 1
 file: countries.csv
@@ -52,7 +52,7 @@ def failures(project: Path) -> list[dict]:
     return json.loads(result.stdout)["diagnostics"]
 
 
-def test_a_valid_seed_validates_and_lands_in_its_domains_silver(project: Path):
+def test_a_valid_seed_validates_and_lands_in_its_domains_model_layer(project: Path):
     declare_seed(project, "code,vat_rate\nAU,0.10\nNZ,0.15\n")
 
     assert nsx(project, "validate").exit_code == 0
@@ -60,7 +60,7 @@ def test_a_valid_seed_validates_and_lands_in_its_domains_silver(project: Path):
     code = compiled(project)
     assert (
         "CREATE OR REFRESH MATERIALIZED VIEW "
-        "${catalog_sales_silver}.${schema_sales_silver}.countries" in code
+        "${catalog_sales_gold}.${schema_sales_gold}.countries" in code
     )
     assert "CAST(`vat_rate` AS DECIMAL(4, 2)) AS `vat_rate`" in code
     assert "('AU', '0.10')" in code
@@ -82,13 +82,13 @@ def test_a_row_that_doesnt_match_the_declared_schema_fails_validate(project: Pat
 def test_a_gold_model_reads_a_seed_through_a_logical_name(project: Path):
     declare_seed(project, "code,vat_rate\nAU,0.10\n")
     gold = project / "domains/sales/models/gold/fct_orders.sql"
-    gold.write_text("SELECT code FROM sales.silver.countries\n")
+    gold.write_text("SELECT code FROM sales.gold.countries\n")
 
     assert nsx(project, "validate").exit_code == 0
 
     nsx(project, "compile")
     assert (
-        "FROM ${catalog_sales_silver}.${schema_sales_silver}.countries"
+        "FROM ${catalog_sales_gold}.${schema_sales_gold}.countries"
         in (project / "build/src/sales/gold/fct_orders.sql").read_text()
     )
 
@@ -103,18 +103,19 @@ def test_a_seed_has_no_bronze_table(project: Path):
     assert diagnostic["name"] == "unresolved-logical-name"
 
 
-def test_a_domain_with_only_seeds_still_gets_a_pipeline_that_runs_before_gold(project: Path):
+def test_a_domain_with_only_seeds_still_gets_its_gold_pipeline(project: Path):
     declare_seed(project, "code,vat_rate\nAU,0.10\n")
-    (project / "domains/sales/sources/orders.yaml").unlink()
-    gold = project / "domains/sales/models/gold/fct_orders.sql"
-    gold.write_text("SELECT code FROM sales.silver.countries\n")
+    for model in (project / "domains/sales/models/gold").iterdir():
+        model.unlink()
 
     assert nsx(project, "compile").exit_code == 0
 
     bundle = yaml.safe_load((project / "build/databricks.yaml").read_text())
-    assert "sales_ingest" in bundle["resources"]["pipelines"]
-    tasks = {t["task_key"]: t for t in bundle["resources"]["jobs"]["refresh"]["tasks"]}
-    assert tasks["sales_gold"]["depends_on"] == [{"task_key": "sales_ingest"}]
+    pipelines = bundle["resources"]["pipelines"]
+    assert "sales_gold" in pipelines
+    assert "sales_ingest" not in pipelines
+    assert pipelines["sales_gold"]["libraries"] == [{"glob": {"include": "src/sales/gold/**"}}]
+    assert (project / COMPILED).is_file()
 
 
 def test_removing_a_row_from_the_file_removes_it_from_the_generated_table(project: Path):
@@ -256,15 +257,15 @@ def test_a_column_name_that_isnt_an_identifier_fails_validate(project: Path):
     assert diagnostic["name"] == "invalid-field"
 
 
-def test_a_seed_and_a_source_with_one_name_are_one_table_and_fail_validate(project: Path):
+def test_a_seed_and_a_gold_model_with_one_name_are_one_table_and_fail_validate(project: Path):
     declare_seed(project, "code,vat_rate\nAU,0.10\n")
-    (project / SEEDS / "countries.yaml").rename(project / SEEDS / "orders.yaml")
+    (project / SEEDS / "countries.yaml").rename(project / SEEDS / "fct_orders.yaml")
 
     [diagnostic] = failures(project)
 
     assert diagnostic["name"] == "duplicate-table"
-    assert diagnostic["file"] == f"{SEEDS}/orders.yaml"
-    assert "sales.silver.orders" in diagnostic["message"]
+    assert diagnostic["file"] == f"{SEEDS}/fct_orders.yaml"
+    assert "sales.gold.fct_orders" in diagnostic["message"]
 
 
 def test_columns_can_sit_in_any_order_in_the_file(project: Path):

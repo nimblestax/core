@@ -25,9 +25,8 @@ LANGUAGES = {".yaml": "yaml", ".yml": "yaml", ".sql": "sql", ".csv": "csv", ".md
 EXAMPLE = error(
     "NSX201",
     "domains/sales/models/gold/fct_orders.sql",
-    "`sales.silver` has no table `ordrs`.",
-    "Add a Source in `domains/sales/sources/` or a Seed in `domains/sales/seeds/` called"
-    " `ordrs`, or correct the name.",
+    "`shop.silver` has no table `ordrs`.",
+    "Add a Source in `systems/shop/sources/` called `ordrs`, or correct the name.",
 )
 
 

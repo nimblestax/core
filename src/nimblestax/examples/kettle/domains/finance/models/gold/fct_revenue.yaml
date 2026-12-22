@@ -7,5 +7,5 @@ tests:
   - unique: [date_day, region_code]
   - references:
       column: region_code
-      to: sales.silver.regions
+      to: sales.gold.regions
   - row_count: {}

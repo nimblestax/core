@@ -1,4 +1,4 @@
-CREATE OR REFRESH MATERIALIZED VIEW ${catalog_sales_silver}.${schema_sales_silver}.countries
+CREATE OR REFRESH MATERIALIZED VIEW ${catalog_sales_gold}.${schema_sales_gold}.countries
 AS SELECT
   CAST(`code` AS STRING) AS `code`,
   CAST(`name` AS STRING) AS `name`,

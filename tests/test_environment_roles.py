@@ -53,8 +53,9 @@ def test_environments_named_by_the_team_compile_to_their_own_catalogs(project: P
     targets = yaml.safe_load((project / "build/databricks.yaml").read_text())["targets"]
     assert list(targets) == ["dv", "tst", "sit", "prd"]
     assert targets["prd"]["workspace"]["host"] == DV_HOST
-    assert targets["prd"]["variables"]["catalog_sales_silver"] == "prd_sales"
-    assert targets["prd"]["variables"]["schema_sales_silver"] == "silver"
+    assert targets["prd"]["variables"]["catalog_shop_silver"] == "prd_shop"
+    assert targets["prd"]["variables"]["schema_shop_silver"] == "silver"
+    assert targets["prd"]["variables"]["catalog_sales_gold"] == "prd_sales"
 
 
 def test_a_contract_with_no_development_environment_fails_with_a_nsx130(project: Path):

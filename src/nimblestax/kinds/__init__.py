@@ -6,8 +6,10 @@ from nimblestax.kinds import model, platform, seed, source
 
 KINDS = {module.KIND: module for module in (source, seed, model, platform)}
 
-# The Kinds whose files live in a Domain's folder, in the order they're loaded.
-IN_DOMAINS = (source, seed, model)
+# The Kinds whose files live in a Source System's folder, and in a Domain's, in the order they're
+# loaded.
+IN_SYSTEMS = (source,)
+IN_DOMAINS = (seed, model)
 
 
 def json_schemas(kind: str) -> dict[int, dict[str, Any]]:

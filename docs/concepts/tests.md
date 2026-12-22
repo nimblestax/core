@@ -19,7 +19,7 @@ tests:
   - unique: [date_day, region_code]
   - references:
       column: region_code
-      to: sales.silver.regions
+      to: sales.gold.regions
   - row_count: {}
 ```
 
@@ -31,7 +31,7 @@ tests:
 | --- | --- |
 | `unique: [<column>, ...]` | No two rows share a value of these columns. A row with a NULL in any of them is skipped. |
 | `row_count: {min: <n>, max: <n>}` | The table has at least `min` rows and at most `max`. `min` is 1 when you leave it out, and `max` has no limit, so `row_count: {}` checks the table isn't empty. |
-| `references: {column: <column>, to: <table>}` | Every value of `column` is in the table `to`, a logical name such as `sales.silver.regions`. Its column has the same name unless you give `key`. A NULL is skipped. |
+| `references: {column: <column>, to: <table>}` | Every value of `column` is in the table `to`, a logical name such as `sales.gold.regions`. Its column has the same name unless you give `key`. A NULL is skipped. |
 
 `nsx test` says on stderr when each test starts and how it ended, so `--json` output on stdout stays one envelope. A test fails with [`NSX401`](../reference/rules/nsx401.md), which names the test and the table and shows up to five values that broke it. A test the warehouse can't run, such as one naming a column the table doesn't have, fails with [`NSX402`](../reference/rules/nsx402.md). The other tests still run.
 

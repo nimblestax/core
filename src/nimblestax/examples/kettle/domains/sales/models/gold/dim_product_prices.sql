@@ -7,4 +7,4 @@ SELECT
   CAST(
     LEAD(effective_from) OVER (PARTITION BY product_id ORDER BY effective_from) AS DATE
   ) AS valid_to
-FROM sales.silver.product_prices
+FROM square.silver.product_prices

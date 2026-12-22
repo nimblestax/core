@@ -43,8 +43,9 @@ def unique[T](values: list[T], what: str) -> list[T]:
     return values
 
 
-class InDomain(BaseModel):
-    """A file in a Domain's folder. Its Domain and name come from where it is, not its fields."""
+class InFolder(BaseModel):
+    """A file in a Source System's or a Domain's folder. Which one, and its name, come from where
+    it is, not its fields."""
 
     model_config = STRICT
 
@@ -52,7 +53,8 @@ class InDomain(BaseModel):
     _kind_folder: Path = PrivateAttr()
 
     def at(self, config_file: Path, kind_folder: Path) -> Self:
-        """This file, read from `config_file` somewhere under `domains/<domain>/<kind_folder>/`."""
+        """This file, read from `config_file` somewhere under `<kind_folder>/`, which is in
+        `systems/<system>/` or `domains/<domain>/`."""
         located = self.model_copy()
         located._config_file = config_file
         located._kind_folder = kind_folder
@@ -63,10 +65,6 @@ class InDomain(BaseModel):
         return self._config_file
 
     @property
-    def domain(self) -> str:
-        return self._kind_folder.parent.name
-
-    @property
     def folders(self) -> tuple[str, ...]:
         """The folders between the Kind's folder and this file, outermost first."""
         return self._config_file.parent.relative_to(self._kind_folder).parts
@@ -74,3 +72,19 @@ class InDomain(BaseModel):
     @property
     def name(self) -> str:
         return self._config_file.stem
+
+
+class InSystem(InFolder):
+    """A file in a Source System's folder, `systems/<system>/`."""
+
+    @property
+    def system(self) -> str:
+        return self._kind_folder.parent.name
+
+
+class InDomain(InFolder):
+    """A file in a Domain's folder, `domains/<domain>/`."""
+
+    @property
+    def domain(self) -> str:
+        return self._kind_folder.parent.name

@@ -1,10 +1,9 @@
 # yaml-language-server: $schema=../../../.nimblestax/schemas/source.v1.json
 kind: source
 version: 1
-path: /Volumes/{env}_sales/bronze/landing/orders
+path: /Volumes/{env}_square/bronze/landing/orders
 format: json
 silver:
-  export: true
   expectations:
     - name: has_customer
       expect: customer_id IS NOT NULL
