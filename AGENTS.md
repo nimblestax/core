@@ -49,6 +49,11 @@ A page never mixes these. If a guide starts explaining an idea, link to the conc
 - Readability beats abstraction. Code is read far more than it is written, so prefer the plain, obvious version. Don't add an interface, base class, factory or layer of indirection until there is a second concrete use or a test that needs the seam. Three similar lines are better than a premature abstraction.
 - A reader should be able to follow a module top to bottom without jumping through several files.
 
+## Diagnostics
+
+- A diagnostic is deterministic. It says what doesn't exist and, where it helps, what does: the Domains a project has, the folder a Source goes in. It never guesses what the user meant, so no "did you mean", closest match or example name that may not be in the project. A wrong guess sends the user to another failure.
+- A fix names the exact file, folder, field or value when the code knows it, and offers only options that apply in that case.
+
 ## Python toolchain
 
 | Concern | Tool |
