@@ -1,6 +1,6 @@
 kind: source
 version: 1
-path: /Volumes/{env}_sales/bronze/landing/orders
+path: /Volumes/{env}_shop/bronze/landing/orders
 format: json
 silver:
   keys: [region, order_id]

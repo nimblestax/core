@@ -9,7 +9,7 @@ from pydantic_core import PydanticCustomError
 
 from nimblestax.conditions import row_condition_problem, row_expression_problem
 from nimblestax.diagnostics import Diagnostic
-from nimblestax.kinds.base import STRICT, ExactInteger, Identifier, InDomain, unique
+from nimblestax.kinds.base import STRICT, ExactInteger, Identifier, InSystem, unique
 from nimblestax.statements import listed, statement
 
 KIND = "source"
@@ -76,13 +76,6 @@ class SilverV1(BaseModel):
     )
     delete_when: Text | None = Field(
         default=None, description="A SQL condition that marks a change as a delete."
-    )
-    export: bool = Field(
-        default=False,
-        description=(
-            "Whether other Domains' Gold Models and the Shared Domain may read this silver table."
-            " Silver is private to its Domain otherwise."
-        ),
     )
     # A plain default, not a factory, so the schema shows it. Pydantic copies it for each Source.
     expectations: list[ExpectationV1] = Field(
@@ -182,7 +175,7 @@ def _upsert_field_without_keys(name: str) -> PydanticCustomError:
     )
 
 
-class SourceV1(InDomain):
+class SourceV1(InSystem):
     """An external dataset landed in bronze and conformed into silver."""
 
     model_config = ConfigDict(**STRICT, title="Nimblestax Source")
@@ -208,7 +201,7 @@ class SourceV1(InDomain):
         description=(
             "How silver is written, with `keys`, `sequence_by`, `scd` and `delete_when`. "
             "With no keys, it is append-only. `expectations` lists the rules each row must meet,"
-            " which a delete skips. `export` lets other Domains read it."
+            " which a delete skips. Every Domain may read silver."
         ),
     )
 

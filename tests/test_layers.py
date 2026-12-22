@@ -158,60 +158,63 @@ def test_a_model_outside_a_model_layer_folder_fails_listing_the_layers(project: 
 
 
 def test_deeper_folders_are_read_and_change_nothing_about_the_table(project: Path):
+    shop = project / "systems/shop"
+    (shop / "sources/erp/eu").mkdir(parents=True)
+    (shop / "sources/orders.yaml").rename(shop / "sources/erp/eu/orders.yaml")
     sales = project / "domains/sales"
-    (sales / "sources/erp/eu").mkdir(parents=True)
-    (sales / "sources/orders.yaml").rename(sales / "sources/erp/eu/orders.yaml")
     (sales / "seeds/reference").mkdir(parents=True)
     (sales / "seeds/reference/countries.yaml").write_text(
         "kind: seed\nversion: 1\nfile: countries.csv\ncolumns:\n  code: STRING\n"
     )
     (sales / "seeds/reference/countries.csv").write_text("code\nAU\n")
     write_model(
-        project, "sales/models/gold/finance/monthly/x.yaml", "SELECT * FROM sales.silver.countries"
+        project, "sales/models/gold/finance/monthly/x.yaml", "SELECT * FROM sales.gold.countries"
     )
 
     compiled = nsx(project, "compile", "--env", "dev")
 
     assert compiled.exit_code == 0, compiled.output
-    assert "STREAMING TABLE dev_sales.silver.orders" in compiled.stdout
-    assert "dev_sales.silver.countries" in compiled.stdout
+    assert "STREAMING TABLE dev_shop.silver.orders" in compiled.stdout
+    assert "dev_sales.gold.countries" in compiled.stdout
     assert "MATERIALIZED VIEW dev_sales.gold.x" in compiled.stdout
 
 
+# Sources are in a Source System's folder, and Seeds and Gold Models in a Domain's.
 SAME_NAME = {
-    "sources": ("sources/a/orders.yaml", "sources/b/orders.yaml"),
-    "seeds": ("seeds/a/countries.yaml", "seeds/countries.yaml"),
-    "models": ("models/gold/a/x.yaml", "models/gold/b/x.yaml"),
+    "sources": ("systems/shop", "sources/a/orders.yaml", "sources/b/orders.yaml"),
+    "seeds": ("domains/sales", "seeds/a/countries.yaml", "seeds/countries.yaml"),
+    "models": ("domains/sales", "models/gold/a/x.yaml", "models/gold/b/x.yaml"),
 }
 
 
 @pytest.mark.parametrize("kind", SAME_NAME)
-def test_two_files_with_one_name_in_a_domains_layer_fail_naming_both(project: Path, kind: str):
-    first, second = SAME_NAME[kind]
-    sales = project / "domains/sales"
+def test_two_files_with_one_name_in_one_folders_layer_fail_naming_both(project: Path, kind: str):
+    home, first, second = SAME_NAME[kind]
+    folder = project / home
+    starter_source = project / "systems/shop/sources/orders.yaml"
     for path in (first, second):
-        (sales / path).parent.mkdir(parents=True, exist_ok=True)
+        (folder / path).parent.mkdir(parents=True, exist_ok=True)
         if kind == "models":
-            write_model(project, f"sales/{path}", "SELECT * FROM sales.silver.orders")
+            write_model(project, f"sales/{path}", "SELECT * FROM shop.silver.orders")
         elif kind == "seeds":
-            (sales / path).write_text(
+            (folder / path).write_text(
                 "kind: seed\nversion: 1\nfile: countries.csv\ncolumns:\n  code: STRING\n"
             )
-            (sales / path).with_suffix(".csv").write_text("code\nAU\n")
+            (folder / path).with_suffix(".csv").write_text("code\nAU\n")
         else:
-            (sales / path).write_text((sales / "sources/orders.yaml").read_text())
-    (sales / "sources/orders.yaml").unlink()
+            (folder / path).write_text(starter_source.read_text())
+    starter_source.unlink()
 
     [failure] = [d for d in diagnostics(project) if d["rule"] == "NSX120"]
 
-    assert f"domains/sales/{first}" in failure["message"]
-    assert f"domains/sales/{second}" in failure["message"]
+    assert f"{home}/{first}" in failure["message"]
+    assert f"{home}/{second}" in failure["message"]
     assert nsx(project, "compile").exit_code == 1
 
 
 def test_one_name_in_two_model_layers_is_two_tables(project: Path):
     set_model_layers(project, "gold", "marts")
-    write_model(project, "sales/models/gold/x.yaml", "SELECT * FROM sales.silver.orders")
+    write_model(project, "sales/models/gold/x.yaml", "SELECT * FROM shop.silver.orders")
     write_model(project, "sales/models/marts/x.yaml", "SELECT * FROM sales.gold.x")
 
     passes(project)
@@ -229,7 +232,7 @@ def test_a_model_layer_adds_a_schema_not_a_pipeline(project: Path):
 
     package = bundle(project)
 
-    assert sorted(package["resources"]["pipelines"]) == ["sales_gold", "sales_ingest"]
+    assert sorted(package["resources"]["pipelines"]) == ["sales_gold", "shop_ingest"]
     assert package["targets"]["dev"]["variables"]["schema_sales_marts"] == "marts"
 
 
@@ -244,7 +247,7 @@ def test_the_order_of_model_layers_changes_nothing(project: Path):
     assert bundle(project) == first
 
 
-def test_a_layer_catalogs_project_with_a_domain_per_source_system_validates_and_compiles(
+def test_a_layer_catalogs_project_with_a_second_source_system_validates_and_compiles(
     tmp_path: Path,
 ):
     assert (
@@ -252,12 +255,12 @@ def test_a_layer_catalogs_project_with_a_domain_per_source_system_validates_and_
         == 0
     )
     platform = tmp_path / PLATFORM
-    platform.write_text(platform.read_text().replace("  - sales\n", "  - sales\n  - salesforce\n"))
-    sources = tmp_path / "domains/salesforce/sources"
+    platform.write_text(platform.read_text().replace("  - shop\n", "  - shop\n  - salesforce\n"))
+    sources = tmp_path / "systems/salesforce/sources"
     sources.mkdir(parents=True)
     (sources / "accounts.yaml").write_text(
         "kind: source\nversion: 1\npath: /Volumes/{env}_bronze/salesforce/landing/accounts\n"
-        "format: json\nsilver:\n  export: true\n"
+        "format: json\n"
     )
     write_model(
         tmp_path, "sales/models/gold/dim_account.yaml", "SELECT * FROM silver.salesforce.accounts"

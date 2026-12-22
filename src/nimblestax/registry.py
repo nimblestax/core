@@ -50,9 +50,9 @@ EVERY_CHANGE_IS_REVIEWED = Principle(
     "every-change-goes-through-a-pull-request",
 )
 
-ORDERS = "domains/sales/sources/orders.yaml"
+ORDERS = "systems/shop/sources/orders.yaml"
 LANDED_AS_JSON = (
-    "kind: source\nversion: 1\npath: /Volumes/{env}_sales/bronze/landing/orders\nformat: json\n"
+    "kind: source\nversion: 1\npath: /Volumes/{env}_shop/bronze/landing/orders\nformat: json\n"
 )
 COUNTRIES = "domains/sales/seeds/countries.yaml"
 COUNTRIES_CSV = "domains/sales/seeds/countries.csv"
@@ -64,11 +64,7 @@ PLATFORM_HEAD = (
     "kind: platform\nversion: 1\nname: shop\nenvironments:\n  dev:\n"
     "    host: https://your-workspace.cloud.databricks.com\n    role: development\n"
     "naming:\n  style: system-and-domain-catalogs\n  layers:\n    models: [gold]\n"
-)
-INVOICES = "domains/finance/sources/invoices.yaml"
-INVOICES_AS_JSON = (
-    "kind: source\nversion: 1\npath: /Volumes/{env}_finance/bronze/landing/invoices\n"
-    "format: json\n"
+    "systems:\n  - shop\n"
 )
 
 # What each series of Rules covers, by its IDs without their last two digits.
@@ -90,7 +86,7 @@ RULES = {
         why="`kind` says what a file declares, such as a Source or a Gold Model, and so which"
         " fields it may have. Without it, Nimblestax can't check the rest of the file.",
         example=Example(
-            {ORDERS: "version: 1\npath: /Volumes/{env}_sales/bronze/landing/orders\nformat: json\n"}
+            {ORDERS: "version: 1\npath: /Volumes/{env}_shop/bronze/landing/orders\nformat: json\n"}
         ),
         fix="Add `kind` at the top of the file, naming the Kind its folder holds: `source` in"
         " `sources/`, `seed` in `seeds/` and `model` in `models/`.",
@@ -105,7 +101,7 @@ RULES = {
         example=Example(
             {
                 ORDERS: "kind: sauce\nversion: 1\n"
-                "path: /Volumes/{env}_sales/bronze/landing/orders\nformat: json\n"
+                "path: /Volumes/{env}_shop/bronze/landing/orders\nformat: json\n"
             }
         ),
         fix="Use one of the Kinds: `model`, `platform`, `seed` or `source`."
@@ -119,7 +115,7 @@ RULES = {
         example=Example(
             {
                 ORDERS: "kind: source\n"
-                "path: /Volumes/{env}_sales/bronze/landing/orders\nformat: json\n"
+                "path: /Volumes/{env}_shop/bronze/landing/orders\nformat: json\n"
             }
         ),
         fix="Add `version` below `kind`, with the latest version this Nimblestax supports, such as"
@@ -134,7 +130,7 @@ RULES = {
         example=Example(
             {
                 ORDERS: "kind: source\nversion: 2\n"
-                "path: /Volumes/{env}_sales/bronze/landing/orders\nformat: json\n"
+                "path: /Volumes/{env}_shop/bronze/landing/orders\nformat: json\n"
             }
         ),
         fix="Use a version this Nimblestax supports, which the diagnostic lists. If the file needs"
@@ -150,7 +146,7 @@ RULES = {
         example=Example(
             {
                 ORDERS: "kind: model\nversion: 1\n"
-                "path: /Volumes/{env}_sales/bronze/landing/orders\nformat: json\n"
+                "path: /Volumes/{env}_shop/bronze/landing/orders\nformat: json\n"
             }
         ),
         fix="Change `kind` to the Kind its folder holds, or move the file to the folder for its"
@@ -166,7 +162,7 @@ RULES = {
         example=Example(
             {
                 ORDERS: "kind: source\nversion: 1\n"
-                "path: /Volumes/{env}_sales/bronze/landing/orders\nformat: 7\n"
+                "path: /Volumes/{env}_shop/bronze/landing/orders\nformat: 7\n"
             }
         ),
         fix="Correct the field the diagnostic names. `nsx schema <kind>` prints every field"
@@ -181,7 +177,7 @@ RULES = {
         example=Example(
             {
                 ORDERS: "kind: source\nversion: 1\n"
-                "path: /Volumes/{env}_sales/bronze/landing/orders\nformat: [json\n"
+                "path: /Volumes/{env}_shop/bronze/landing/orders\nformat: [json\n"
             }
         ),
         fix="Correct the YAML at the line the diagnostic gives, and make the file a mapping of"
@@ -198,7 +194,7 @@ RULES = {
         example=Example(
             {
                 "domains/sales/models/gold/fct_returns.sql": (
-                    "SELECT order_id\nFROM sales.silver.orders\n"
+                    "SELECT order_id\nFROM shop.silver.orders\n"
                 )
             }
         ),
@@ -300,7 +296,7 @@ RULES = {
             {
                 ORDERS: LANDED_AS_JSON
                 + "silver:\n  expectations:\n    - name: amount_is_positive\n"
-                "      expect: amount > (SELECT avg(amount) FROM sales.silver.orders)\n"
+                "      expect: amount > (SELECT avg(amount) FROM shop.silver.orders)\n"
             }
         ),
         fix="Write `expect` as one condition on the row's own columns, such as `amount > 0`. A"
@@ -362,7 +358,8 @@ RULES = {
     ),
     "NSX120": Rule(
         "duplicate-config-file",
-        checks="Two config files share a name in one Domain's Layer: in one folder, such as"
+        checks="Two config files share a name in one Source System's or Domain's Layer: in one"
+        " folder, such as"
         " `orders.yaml` and `orders.yml`, or in two folders, such as `sources/erp/orders.yaml`"
         " and `sources/crm/orders.yaml`. Nimblestax reads either ending, and writes `.yaml`.",
         why="A config file's name is its table's name, so two files with one name would declare"
@@ -370,7 +367,7 @@ RULES = {
         " `seeds/` or a model Layer's folder only group files, so they don't make two tables."
         " The same name in two model Layers is two tables, such as `sales.gold.orders` and"
         " `sales.marts.orders`.",
-        example=Example({"domains/sales/sources/orders.yml": LANDED_AS_JSON}),
+        example=Example({"systems/shop/sources/orders.yml": LANDED_AS_JSON}),
         fix="Keep one of the files, and delete or rename the other.",
     ),
     "NSX121": Rule(
@@ -383,8 +380,10 @@ RULES = {
         " and not others, so it's reported too.",
         example=Example(
             {
-                "domains/hr/sources/employees.yaml": "kind: source\nversion: 1\n"
-                "path: /Volumes/{env}_hr/bronze/landing/employees\nformat: json\n"
+                "domains/hr/models/gold/headcount.yaml": "kind: model\nversion: 1\n"
+                "sql: headcount.sql\n",
+                "domains/hr/models/gold/headcount.sql": "SELECT count(*) AS employees\n"
+                "FROM shop.silver.orders\n",
             }
         ),
         fix="Add the folder to `domains` in `nimblestax.platform.yaml`, matching its case, or"
@@ -454,7 +453,7 @@ RULES = {
         " case.",
         why="Every Source fills bronze and silver, and only Gold Models fill model Layers. A model"
         " Layer with a source Layer's name would put Gold Models in the same schema as Sources,"
-        " and a Logical Name such as `sales.silver.orders` could name either.",
+        " and a Logical Name such as `shop.silver.orders` could name either.",
         example=Example(
             {
                 "nimblestax.platform.yaml": PLATFORM_HEAD.replace(
@@ -479,7 +478,7 @@ RULES = {
                 "domains/sales/models/fct_returns.yaml": "kind: model\nversion: 1\n"
                 "sql: fct_returns.sql\nowner: sales-analytics\n",
                 "domains/sales/models/fct_returns.sql": "SELECT order_id\n"
-                "FROM sales.silver.orders\n",
+                "FROM shop.silver.orders\n",
             }
         ),
         fix="Move the file into a folder named after a model Layer, which the diagnostic lists."
@@ -544,7 +543,7 @@ RULES = {
         checks="An Environment's name in `nimblestax.platform.yaml` isn't an identifier: letters,"
         " digits and underscores, starting with a letter or underscore.",
         why="An Environment's name goes into each of its catalogs, so `prd` gives"
-        " `prd_sales.silver.orders`. Nimblestax writes catalog names into SQL unquoted, so the name"
+        " `prd_shop.silver.orders`. Nimblestax writes catalog names into SQL unquoted, so the name"
         " must be an identifier.",
         example=Example(
             {
@@ -590,36 +589,51 @@ RULES = {
         " Layers can't be renamed.",
         principle=CODE_NAMES_TABLES_LOGICALLY,
     ),
+    "NSX135": Rule(
+        "source-in-a-domain",
+        checks="A Source's config file is under a Domain's `sources/` folder.",
+        why="A Source belongs to the Source System its data comes from, in"
+        " `systems/<system>/sources/`, so one system feeding several Domains lands once. A Domain"
+        " holds only Gold Models and Seeds, and has no bronze or silver for a Source to land in."
+        " Nimblestax doesn't read a Source in a Domain's folder, so it's reported rather than"
+        " left out of every check and every deploy.",
+        example=Example({"domains/sales/sources/orders.yaml": LANDED_AS_JSON}),
+        fix="Move the file to `systems/<system>/sources/`, naming the Source System its data comes"
+        " from, and list that Source System under `systems` in `nimblestax.platform.yaml`.",
+    ),
     "NSX201": Rule(
         "unresolved-logical-name",
         checks="SQL reads a table that isn't in the project.",
         why="Nimblestax knows every table a project makes: each Source's bronze and silver tables,"
         " each Seed's table and each Gold Model's table. SQL reads them by Logical Name, such as"
-        " `sales.silver.orders`, so Nimblestax can check every read before a deploy and point it at"
+        " `shop.silver.orders`, so Nimblestax can check every read before a deploy and point it at"
         " the right catalog in each Environment. A read it can't find is a typo, or a table"
         " nothing in the project makes. The message names the part that's wrong, read in the"
-        " project's Naming Style: a Domain or Layer the project doesn't have, listing the ones"
-        " it has, or a table its Domain and Layer don't hold, with what makes a table there. A"
-        " table name without its Domain and Layer that isn't a CTE is reported too, because"
-        " Nimblestax can't tell which table it means.",
-        example=Example({FCT_ORDERS: "SELECT order_id, amount\nFROM sales.silver.order\n"}),
+        " project's Naming Style: a Source System, Domain or Layer the project doesn't have,"
+        " listing the ones it has, or a table its Source System or Domain doesn't hold in that"
+        " Layer, with what makes a table there. A table name without its Source System or Domain"
+        " and Layer that isn't a CTE is reported too, because Nimblestax can't tell which table"
+        " it means.",
+        example=Example({FCT_ORDERS: "SELECT order_id, amount\nFROM shop.silver.order\n"}),
         fix="Declare a Source, Seed or Gold Model with this name, or correct the Logical Name.",
         principle=CODE_NAMES_TABLES_LOGICALLY,
     ),
     "NSX202": Rule(
         "duplicate-table",
-        checks="A Seed and a Source in one Domain share a name, so they would be one table.",
-        why="A Seed's table is in silver, beside each Source's silver table. A Seed and a Source"
-        " with one name in one Domain would write the same table, and one would overwrite the"
-        " other.",
+        checks="A Seed and a Gold Model in one Domain's Layer share a name, or a Source has the"
+        " name of another Source's Quarantine table, so they would be one table.",
+        why="A Seed lands in its Domain's model Layer, beside the Gold Models there, and a"
+        " Source's Quarantine table is in its silver, beside the other Sources' silver. Two"
+        " tables with one name in one schema would write the same table, and one would"
+        " overwrite the other.",
         example=Example(
             {
-                "domains/sales/seeds/orders.yaml": "kind: seed\nversion: 1\nfile: orders.csv\n"
-                "columns:\n  order_id: INT\n",
-                "domains/sales/seeds/orders.csv": "order_id\n1\n",
+                "domains/sales/seeds/fct_orders.yaml": "kind: seed\nversion: 1\n"
+                "file: fct_orders.csv\ncolumns:\n  order_id: INT\n",
+                "domains/sales/seeds/fct_orders.csv": "order_id\n1\n",
             }
         ),
-        fix="Rename the Seed or the Source, so each has its own table.",
+        fix="Rename one of them, so each has its own table.",
     ),
     "NSX203": Rule(
         "unparseable-sql",
@@ -628,7 +642,7 @@ RULES = {
         " them, build them first and point each at the right Environment. SQL it can't parse hides"
         " those reads. A file with more than one statement is reported too, because a Gold"
         " Model is one query.",
-        example=Example({FCT_ORDERS: "SELECT order_id, amount\nFROM sales.silver.orders\nWHERE\n"}),
+        example=Example({FCT_ORDERS: "SELECT order_id, amount\nFROM shop.silver.orders\nWHERE\n"}),
         fix="Make the file one Databricks SQL query that runs on its own.",
     ),
     "NSX204": Rule(
@@ -639,18 +653,18 @@ RULES = {
         " name built when the query runs can't be seen until then, so it could read any table in"
         " any Environment.",
         example=Example({FCT_ORDERS: "SELECT order_id, amount\nFROM IDENTIFIER(:orders_table)\n"}),
-        fix="Write the table as a Logical Name, such as `sales.silver.orders`.",
+        fix="Write the table as a Logical Name, such as `shop.silver.orders`.",
         principle=EVERY_CHANGE_IS_REVIEWED,
     ),
     "NSX205": Rule(
         "real-table-name",
         checks="SQL reads a real table name, which names one Environment, instead of its Logical"
         " Name.",
-        why="A real table name such as `dev_sales.silver.orders` names one Environment's"
+        why="A real table name such as `dev_shop.silver.orders` names one Environment's"
         " catalog, so the same SQL would read dev data in prod. A Logical Name such as"
-        " `sales.silver.orders` names no Environment, and Nimblestax points it at the right catalog"
+        " `shop.silver.orders` names no Environment, and Nimblestax points it at the right catalog"
         " in each.",
-        example=Example({FCT_ORDERS: "SELECT order_id, amount\nFROM dev_sales.silver.orders\n"}),
+        example=Example({FCT_ORDERS: "SELECT order_id, amount\nFROM dev_shop.silver.orders\n"}),
         fix="Use the table's Logical Name, which the diagnostic gives. If no table in the project"
         " has that name, declare a Source, Seed or Gold Model for it.",
         principle=CODE_NAMES_TABLES_LOGICALLY,
@@ -665,7 +679,7 @@ RULES = {
         example=Example(
             {
                 FCT_ORDERS: "SELECT order_id, amount\n"
-                "FROM read_files('/Volumes/prod_sales/bronze/landing/orders')\n"
+                "FROM read_files('/Volumes/prod_shop/bronze/landing/orders')\n"
             }
         ),
         fix="Declare a Source for these files, and read its silver table by Logical Name.",
@@ -678,7 +692,7 @@ RULES = {
         " inside a string. Nimblestax escapes `${` in ordinary strings and comments, so they keep"
         " the value you wrote, but a raw string can't hold the escape.",
         example=Example(
-            {FCT_ORDERS: "SELECT order_id, r'${order_id}' AS template\nFROM sales.silver.orders\n"}
+            {FCT_ORDERS: "SELECT order_id, r'${order_id}' AS template\nFROM shop.silver.orders\n"}
         ),
         fix="Write it as an ordinary string, doubling each backslash, and Nimblestax escapes the"
         " `${`.",
@@ -696,22 +710,23 @@ RULES = {
     ),
     "NSX209": Rule(
         "cross-domain-read",
-        checks="A Gold Model reads another Domain's gold, or silver that Domain hasn't Exported.",
-        why="Each Domain owns its tables, and only the tables it publishes are read by other"
-        " Domains. A Domain publishes silver by Exporting it, with `export: true`, and its"
-        " gold and the rest of its silver stay its own, free to change. The Shared Domain, the"
-        " Domain called `shared`, holds what every Domain reads, so its gold is the one gold"
-        " other Domains may read."
-        " Reads that only point this way can't form a loop between Domains.",
+        checks="A Gold Model reads another Domain's gold, other than the Shared Domain's.",
+        why="Each Domain owns its gold, free to change it. Every Domain reads any Source System's"
+        " silver, so what two Domains both need is built from there. The Shared Domain, the"
+        " Domain called `shared`, holds what every Domain reads, such as conformed dimensions,"
+        " so its gold is the one gold other Domains may read. Reads that only point this way"
+        " can't form a loop between Domains.",
         example=Example(
             {
                 "nimblestax.platform.yaml": f"{PLATFORM_HEAD}domains:\n  - sales\n  - finance\n",
-                INVOICES: INVOICES_AS_JSON,
-                FCT_ORDERS: "SELECT order_id, amount\nFROM finance.silver.invoices\n",
+                "domains/finance/models/gold/fct_revenue.yaml": "kind: model\nversion: 1\n"
+                "sql: fct_revenue.sql\n",
+                "domains/finance/models/gold/fct_revenue.sql": "SELECT sum(amount) AS revenue\n"
+                "FROM sales.gold.fct_orders\n",
             }
         ),
-        fix="Read silver the other Domain has Exported, or ask its owner to Export it. To share"
-        " a Gold Model, move it into the Shared Domain.",
+        fix="Build it from a Source System's silver, as the other Domain does. To share a Gold"
+        " Model, move it into the Shared Domain.",
         principle=DATA_FLOWS_ONE_WAY,
     ),
     "NSX210": Rule(
@@ -721,7 +736,7 @@ RULES = {
         " every row as it landed, untyped and with duplicates, and only its own silver reads"
         " it. A Gold Model reads silver, where rows are conformed and checked, so a change to"
         " bronze reaches gold only through silver.",
-        example=Example({FCT_ORDERS: "SELECT order_id, amount\nFROM sales.bronze.orders\n"}),
+        example=Example({FCT_ORDERS: "SELECT order_id, amount\nFROM shop.bronze.orders\n"}),
         fix="Read the silver table of the same name, which the diagnostic gives.",
         principle=DATA_FLOWS_ONE_WAY,
     ),
@@ -737,10 +752,10 @@ RULES = {
         example=Example(
             {
                 ORDERS: f"{LANDED_AS_JSON}silver:\n  keys: [order_id]\n  sequence_by: updated_at\n",
-                FCT_ORDERS: "SELECT order_id, amount\nFROM STREAM(sales.silver.orders)\n",
+                FCT_ORDERS: "SELECT order_id, amount\nFROM STREAM(shop.silver.orders)\n",
             }
         ),
-        fix="Read the table without `STREAM(...)`, as `FROM sales.silver.orders`.",
+        fix="Read the table without `STREAM(...)`, as `FROM shop.silver.orders`.",
     ),
     "NSX212": Rule(
         "stream-of-materialized-view",
@@ -756,10 +771,10 @@ RULES = {
             {
                 COUNTRIES: COUNTRIES_CONFIG,
                 COUNTRIES_CSV: "code\nAU\n",
-                FCT_ORDERS: "SELECT code\nFROM STREAM(sales.silver.countries)\n",
+                FCT_ORDERS: "SELECT code\nFROM STREAM(sales.gold.countries)\n",
             }
         ),
-        fix="Read the table without `STREAM(...)`, as `FROM sales.silver.countries`.",
+        fix="Read the table without `STREAM(...)`, as `FROM sales.gold.countries`.",
     ),
     "NSX213": Rule(
         "test-references-unknown-table",
@@ -783,12 +798,12 @@ RULES = {
         checks="SQL reads a table by the Logical Name another Naming Style would give it,"
         " not the project's.",
         why="A Logical Name is the table's real name without the Environment, so its shape"
-        " follows the Naming Style: `silver.sales.orders` under `layer-catalogs`,"
-        " `sales.silver.orders` under `system-and-domain-catalogs` and `sales_silver.orders`"
+        " follows the Naming Style: `silver.shop.orders` under `layer-catalogs`,"
+        " `shop.silver.orders` under `system-and-domain-catalogs` and `shop_silver.orders`"
         " under `environment-catalogs`. A name in another style's shape is what you'd query in"
         " another project, not this one. It's most often left behind when the style changes"
         " before the first deploy.",
-        example=Example({FCT_ORDERS: "SELECT order_id, amount\nFROM silver.sales.orders\n"}),
+        example=Example({FCT_ORDERS: "SELECT order_id, amount\nFROM silver.shop.orders\n"}),
         fix="Write the table as the diagnostic says: its Logical Name in the project's Naming"
         " Style.",
         principle=CODE_NAMES_TABLES_LOGICALLY,
@@ -817,7 +832,7 @@ RULES = {
         " through, so `nsx validate --platform` checks first.",
         example=Example(
             command="nsx validate --platform",
-            when="dev's workspace has the catalog `dev_sales` but no schema `silver` in it.",
+            when="dev's workspace has the catalog `dev_shop` but no schema `silver` in it.",
         ),
         fix="Create the schema in its catalog, or grant the identity `USE SCHEMA` on it.",
     ),
@@ -836,7 +851,7 @@ RULES = {
                 "environments:\n  dev:\n    host: https://shop.cloud.databricks.com\n"
                 "    role: development\ndevelopers: data-engineers\n"
                 "naming:\n  style: system-and-domain-catalogs\n  layers:\n    models: [gold]\n"
-                "domains:\n  - sales\n"
+                "systems:\n  - shop\ndomains:\n  - sales\n"
             },
             command="nsx validate --platform",
             when="`data-engineers` has no `CREATE SCHEMA` on `dev_sales`.",
@@ -886,7 +901,7 @@ RULES = {
         " removed table, is reported with this warning instead of a guessed class, so it is"
         " never shown as safe when it might not be. The Plan still succeeds.",
         example=Example(
-            {FCT_ORDERS: "SELECT order_id, amount\nFROM sales.silver.orders\nWHERE amount > 0\n"},
+            {FCT_ORDERS: "SELECT order_id, amount\nFROM shop.silver.orders\nWHERE amount > 0\n"},
             command="nsx plan --env dev",
             when="dev's Deployment Manifest holds `fct_orders` as `nsx init` writes it.",
         ),
@@ -1185,7 +1200,7 @@ RULES = {
         example=Example(
             command="nsx preview",
             when="Another of your projects, `warehouse`, already has a preview with the schema"
-            " `dev_sales.u_priya_sharma__silver`.",
+            " `dev_shop.u_priya_sharma__silver`.",
         ),
         fix="Remove the other preview with `nsx preview down` from its project, or drop the"
         " schema if nobody needs it, then run `nsx preview` again.",
@@ -1259,7 +1274,7 @@ RULES = {
         " `nsx preview down` refuses to remove anything rather than drop it. It exits 2.",
         example=Example(
             command="nsx preview down",
-            when="The preview's bundle state holds the schema `prod_sales.silver`.",
+            when="The preview's bundle state holds the schema `prod_shop.silver`.",
         ),
         fix="Find out how that schema got into the preview's bundle state before removing"
         " anything. Drop the preview's own schemas by hand if you need to.",

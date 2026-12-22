@@ -43,7 +43,7 @@ def compiled(project: Path) -> tuple[str, str]:
 
 
 def test_a_placeholder_in_a_string_compiles_as_the_same_text(project: Path):
-    write_model(project, "SELECT '${env}' AS x, order_id\nFROM sales.silver.orders")
+    write_model(project, "SELECT '${env}' AS x, order_id\nFROM shop.silver.orders")
 
     for sql in compiled(project):
         assert r"SELECT '\u0024{env}' AS x" in sql
@@ -51,13 +51,13 @@ def test_a_placeholder_in_a_string_compiles_as_the_same_text(project: Path):
 
 
 def test_a_string_naming_a_setting_is_not_substituted(project: Path):
-    write_model(project, "SELECT '${catalog_sales_silver}' AS x FROM sales.silver.orders")
+    write_model(project, "SELECT '${catalog_shop_silver}' AS x FROM shop.silver.orders")
 
     printed, package = compiled(project)
 
-    assert r"'\u0024{catalog_sales_silver}'" in printed
-    assert r"'\u0024{catalog_sales_silver}'" in package
-    assert "FROM ${catalog_sales_silver}.${schema_sales_silver}.orders" in package
+    assert r"'\u0024{catalog_shop_silver}'" in printed
+    assert r"'\u0024{catalog_shop_silver}'" in package
+    assert "FROM ${catalog_shop_silver}.${schema_shop_silver}.orders" in package
 
 
 @pytest.mark.parametrize(
@@ -73,7 +73,7 @@ def test_a_string_naming_a_setting_is_not_substituted(project: Path):
     ],
 )
 def test_each_string_keeps_its_value(project: Path, written: str, generated: str):
-    write_model(project, f"SELECT {written} AS x FROM sales.silver.orders")
+    write_model(project, f"SELECT {written} AS x FROM shop.silver.orders")
 
     printed, package = compiled(project)
 
@@ -84,21 +84,21 @@ def test_each_string_keeps_its_value(project: Path, written: str, generated: str
 def test_a_placeholder_in_a_comment_is_escaped_and_the_layout_kept(project: Path):
     write_model(
         project,
-        "-- Built for ${env}.\nSELECT order_id /* not ${catalog_sales_silver} */\n"
-        "FROM sales.silver.orders -- ${x}\n",
+        "-- Built for ${env}.\nSELECT order_id /* not ${catalog_shop_silver} */\n"
+        "FROM shop.silver.orders -- ${x}\n",
     )
 
     printed, package = compiled(project)
 
     assert (
-        "-- Built for \\u0024{env}.\nSELECT order_id /* not \\u0024{catalog_sales_silver} */\n"
-        "FROM dev_sales.silver.orders -- \\u0024{x}\n"
+        "-- Built for \\u0024{env}.\nSELECT order_id /* not \\u0024{catalog_shop_silver} */\n"
+        "FROM dev_shop.silver.orders -- \\u0024{x}\n"
     ) in printed
-    assert "FROM ${catalog_sales_silver}.${schema_sales_silver}.orders -- \\u0024{x}" in package
+    assert "FROM ${catalog_shop_silver}.${schema_shop_silver}.orders -- \\u0024{x}" in package
 
 
 def test_a_placeholder_in_a_hint_is_escaped(project: Path):
-    write_model(project, "SELECT /*+ BROADCAST(${x}) */ order_id FROM sales.silver.orders")
+    write_model(project, "SELECT /*+ BROADCAST(${x}) */ order_id FROM shop.silver.orders")
 
     printed, _ = compiled(project)
 
@@ -106,16 +106,16 @@ def test_a_placeholder_in_a_hint_is_escaped(project: Path):
 
 
 def test_a_placeholder_that_is_not_in_a_string_or_comment_never_crashes_compile(project: Path):
-    write_model(project, "SELECT `${env}`, ${nope} FROM sales.silver.orders")
+    write_model(project, "SELECT `${env}`, ${nope} FROM shop.silver.orders")
 
     result = nsx(project, "compile", "--env", "dev", "--json")
 
     assert result.exit_code == 0, result.output
-    assert "SELECT `${env}`, ${nope} FROM dev_sales.silver.orders" in result.stdout
+    assert "SELECT `${env}`, ${nope} FROM dev_shop.silver.orders" in result.stdout
 
 
 def test_a_placeholder_in_a_raw_string_fails_validate_with_its_own_rule(project: Path):
-    write_model(project, "SELECT order_id,\n  r'${env}' AS x\nFROM sales.silver.orders")
+    write_model(project, "SELECT order_id,\n  r'${env}' AS x\nFROM shop.silver.orders")
 
     result = nsx(project, "validate", "--json")
 
@@ -130,13 +130,13 @@ def test_a_placeholder_in_a_raw_string_fails_validate_with_its_own_rule(project:
 
 
 def test_a_raw_string_without_a_placeholder_validates(project: Path):
-    write_model(project, r"SELECT r'C:\path $ {x}' AS x FROM sales.silver.orders")
+    write_model(project, r"SELECT r'C:\path $ {x}' AS x FROM shop.silver.orders")
 
     assert nsx(project, "validate").exit_code == 0
 
 
 def test_a_raw_string_with_a_placeholder_still_compiles_without_crashing(project: Path):
-    write_model(project, "SELECT r'${env}' AS x FROM sales.silver.orders")
+    write_model(project, "SELECT r'${env}' AS x FROM shop.silver.orders")
 
     result = nsx(project, "compile", "--env", "dev")
 

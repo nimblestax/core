@@ -5,5 +5,5 @@ SELECT
   email,
   city,
   region_code
-FROM sales.silver.customers
+FROM shopify.silver.customers
 WHERE __END_AT IS NULL

@@ -124,8 +124,8 @@ def test_a_preview_deploys_every_table_to_the_persons_own_schemas(
         for schema in target["resources"]["schemas"].values()
     }
     assert schemas == {
-        ("dev_sales", "u_bijil__bronze"),
-        ("dev_sales", "u_bijil__silver"),
+        ("dev_shop", "u_bijil__bronze"),
+        ("dev_shop", "u_bijil__silver"),
         ("dev_sales", "u_bijil__gold"),
     }
     assert target["variables"]["schema_sales_gold"] == "u_bijil__gold"
@@ -168,23 +168,24 @@ def test_databricks_accepts_the_preview_target_in_development_mode_and_dev_stays
     dev = validated(package, stub_workspace, "dev", tmp_path)
 
     pipelines = preview["resources"]["pipelines"]
-    assert pipelines["sales_ingest"]["name"] == "u_bijil__shop_sales_ingest"
+    assert pipelines["shop_ingest"]["name"] == "u_bijil__shop_shop_ingest"
     # A reference, resolved at deploy, so the schema is created before its pipeline.
-    assert pipelines["sales_ingest"]["schema"] == "${resources.schemas.sales_bronze.name}"
-    assert preview["resources"]["schemas"]["sales_bronze"]["name"] == "u_bijil__bronze"
+    assert pipelines["shop_ingest"]["schema"] == "${resources.schemas.shop_bronze.name}"
+    assert preview["resources"]["schemas"]["shop_bronze"]["name"] == "u_bijil__bronze"
+    assert pipelines["sales_gold"]["schema"] == "${resources.schemas.sales_gold.name}"
     assert pipelines["sales_gold"]["development"] is True
-    assert pipelines["sales_gold"]["configuration"]["schema_sales_silver"] == "u_bijil__silver"
+    assert pipelines["sales_gold"]["configuration"]["schema_shop_silver"] == "u_bijil__silver"
     [job] = preview["resources"]["jobs"].values()
     assert job["name"] == "u_bijil__shop_refresh"
     assert "schedule" not in job
-    schema = preview["resources"]["schemas"]["sales_silver"]
+    schema = preview["resources"]["schemas"]["shop_silver"]
     assert schema["properties"] == {"nimblestax.project": "shop", "nimblestax.user": ME}
     assert preview["workspace"]["root_path"] != dev["workspace"]["root_path"]
     assert preview.get("bundle", {}).get("mode") is None
     # Long-lived Environments keep production mode, with none of the preview's schemas.
     assert not dev["resources"]["pipelines"]["sales_gold"].get("development")
     assert "schemas" not in dev["resources"]
-    assert dev["resources"]["pipelines"]["sales_ingest"]["name"] == "shop_dev_sales_ingest"
+    assert dev["resources"]["pipelines"]["shop_ingest"]["name"] == "shop_dev_shop_ingest"
 
 
 def test_a_sources_env_resolves_to_the_development_environment_in_a_preview(
@@ -193,7 +194,7 @@ def test_a_sources_env_resolves_to_the_development_environment_in_a_preview(
     nsx(project, "preview")
 
     paths = preview_target(workspace)["variables"]
-    assert paths["path_sales__orders"] == "/Volumes/dev_sales/bronze/landing/orders"
+    assert paths["path_shop__orders"] == "/Volumes/dev_shop/bronze/landing/orders"
 
 
 def test_a_previews_generated_files_match_every_other_targets_byte_for_byte(
@@ -217,9 +218,9 @@ def test_a_previews_generated_files_match_every_other_targets_byte_for_byte(
 @pytest.mark.parametrize(
     "style, schema",
     [
-        ("system-and-domain-catalogs", "dev_sales.u_bijil__silver"),
-        ("layer-catalogs", "dev_silver.u_bijil__sales"),
-        ("environment-catalogs", "dev.u_bijil__sales_silver"),
+        ("system-and-domain-catalogs", "dev_shop.u_bijil__silver"),
+        ("layer-catalogs", "dev_silver.u_bijil__shop"),
+        ("environment-catalogs", "dev.u_bijil__shop_silver"),
     ],
 )
 def test_preview_schemas_follow_the_naming_style(
@@ -304,7 +305,7 @@ def test_every_prefix_is_a_valid_schema_name_start(user: str):
 def test_a_preview_never_deploys_into_a_schema_another_project_created(
     project: Path, workspace: FakeWorkspace
 ):
-    workspace.schemas["dev_sales"] = {
+    workspace.schemas["dev_shop"] = {
         "u_bijil__silver": {"nimblestax.project": "warehouse", "nimblestax.user": ME}
     }
 
@@ -313,7 +314,7 @@ def test_a_preview_never_deploys_into_a_schema_another_project_created(
     assert result.exit_code == 2, result.output
     [diagnostic] = json.loads(result.stdout)["diagnostics"]
     assert diagnostic["rule"] == "NSX920"
-    assert "dev_sales.u_bijil__silver" in diagnostic["message"]
+    assert "dev_shop.u_bijil__silver" in diagnostic["message"]
     assert "warehouse" in diagnostic["message"]
     assert not [call for call in workspace.calls if call[0] in ("deploy", "run")]
 
@@ -341,7 +342,7 @@ def test_a_preview_never_deploys_into_a_schema_made_by_hand_or_for_someone_else(
 def test_a_preview_deploys_again_into_the_schemas_it_created(
     project: Path, workspace: FakeWorkspace
 ):
-    workspace.schemas["dev_sales"] = {
+    workspace.schemas["dev_shop"] = {
         "u_bijil__silver": {"nimblestax.project": "shop", "nimblestax.user": ME},
         "silver": {},
     }
@@ -370,7 +371,7 @@ def test_an_example_has_no_preview_and_points_at_deploying_it(
 def test_preview_down_destroys_this_projects_preview_for_this_person(
     project: Path, workspace: FakeWorkspace
 ):
-    workspace.state = [("dev_sales", "u_bijil__silver"), ("dev_sales", "u_bijil__gold")]
+    workspace.state = [("dev_shop", "u_bijil__silver"), ("dev_sales", "u_bijil__gold")]
 
     result = nsx(project, "preview", "down", "--json")
 
@@ -415,16 +416,16 @@ def test_a_preview_writes_its_own_manifest_in_its_bundle_folder_and_down_removes
 @pytest.mark.parametrize(
     "outside",
     [
-        ("dev_sales", "silver"),
-        ("dev_sales", "u_priya__silver"),
-        ("prod_sales", "u_bijil__silver"),
-        ("test_sales", "u_bijil__silver"),
+        ("dev_shop", "silver"),
+        ("dev_shop", "u_priya__silver"),
+        ("prod_shop", "u_bijil__silver"),
+        ("test_shop", "u_bijil__silver"),
     ],
 )
 def test_preview_down_refuses_anything_outside_the_persons_schemas_in_dev(
     project: Path, workspace: FakeWorkspace, outside: tuple[str, str]
 ):
-    workspace.state = [("dev_sales", "u_bijil__silver"), outside]
+    workspace.state = [("dev_shop", "u_bijil__silver"), outside]
 
     result = nsx(project, "preview", "down", "--json")
 
@@ -480,9 +481,9 @@ def test_the_databricks_cli_deploys_and_removes_the_preview_target_as_the_signed
     summary = {
         "resources": {
             "schemas": {
-                "sales_silver": {
-                    "id": "dev_sales.u_bijil__silver",
-                    "catalog_name": "dev_sales",
+                "shop_silver": {
+                    "id": "dev_shop.u_bijil__silver",
+                    "catalog_name": "dev_shop",
                     "name": "u_bijil__silver",
                 },
                 "sales_gold": {"catalog_name": "dev_sales", "name": "u_bijil__gold"},
@@ -498,6 +499,7 @@ def test_the_databricks_cli_deploys_and_removes_the_preview_target_as_the_signed
     assert removed.exit_code == 0, removed.output
     calls = (tmp_path / "calls").read_text().splitlines()
     assert f"{HOST} current-user me --output json" in calls
+    assert f"{HOST} schemas list dev_shop --output json" in calls
     assert f"{HOST} schemas list dev_sales --output json" in calls
     # The manifest goes in the preview's own bundle folder, which the destroy removes.
     imported = [call.split(" ")[3] for call in calls if " workspace import " in call]
@@ -540,8 +542,8 @@ def test_a_pull_request_preview_deploys_every_table_to_its_own_schemas_under_cis
     assert ("run", "preview", "refresh") in ci.calls
     target = preview_target(ci)
     assert set(_schema_names(target)) == {
-        "dev_sales.pr42__bronze",
-        "dev_sales.pr42__silver",
+        "dev_shop.pr42__bronze",
+        "dev_shop.pr42__silver",
         "dev_sales.pr42__gold",
     }
     assert json.loads(result.stdout)["result"]["schemas"] == sorted(_schema_names(target))
@@ -560,9 +562,9 @@ def test_a_pull_request_preview_deploys_every_table_to_its_own_schemas_under_cis
 @pytest.mark.parametrize(
     "style, schema",
     [
-        ("system-and-domain-catalogs", "dev_sales.pr42__silver"),
-        ("layer-catalogs", "dev_silver.pr42__sales"),
-        ("environment-catalogs", "dev.pr42__sales_silver"),
+        ("system-and-domain-catalogs", "dev_shop.pr42__silver"),
+        ("layer-catalogs", "dev_silver.pr42__shop"),
+        ("environment-catalogs", "dev.pr42__shop_silver"),
     ],
 )
 def test_pull_request_preview_schemas_follow_the_naming_style(
@@ -613,7 +615,7 @@ def test_a_pull_request_preview_shares_no_schema_pipeline_or_folder_with_a_perso
 def test_a_pull_request_preview_never_deploys_into_another_projects_and_names_its_removal(
     project: Path, ci: FakeWorkspace
 ):
-    ci.schemas["dev_sales"] = {
+    ci.schemas["dev_shop"] = {
         "pr42__silver": {"nimblestax.project": "warehouse", "nimblestax.pull_request": "42"}
     }
 
@@ -630,7 +632,7 @@ def test_a_pull_request_preview_never_deploys_into_another_projects_and_names_it
 def test_a_pull_request_preview_deploys_again_into_the_schemas_it_created(
     project: Path, ci: FakeWorkspace
 ):
-    ci.schemas["dev_sales"] = {
+    ci.schemas["dev_shop"] = {
         "pr42__silver": {"nimblestax.project": "shop", "nimblestax.pull_request": "42"}
     }
 
@@ -645,7 +647,7 @@ def test_preview_down_with_pr_removes_that_pull_requests_preview_and_its_manifes
     project: Path, ci: FakeWorkspace
 ):
     nsx(project, "preview", "--pr", "42")
-    ci.state = [("dev_sales", "pr42__silver"), ("dev_sales", "pr42__gold")]
+    ci.state = [("dev_shop", "pr42__silver"), ("dev_sales", "pr42__gold")]
 
     result = nsx(project, "preview", "down", "--pr", "42", "--json")
 
@@ -657,17 +659,17 @@ def test_preview_down_with_pr_removes_that_pull_requests_preview_and_its_manifes
 @pytest.mark.parametrize(
     "outside",
     [
-        ("dev_sales", "silver"),
-        ("dev_sales", "u_bijil__silver"),
-        ("dev_sales", "pr4__silver"),
-        ("dev_sales", "pr420__silver"),
-        ("prod_sales", "pr42__silver"),
+        ("dev_shop", "silver"),
+        ("dev_shop", "u_bijil__silver"),
+        ("dev_shop", "pr4__silver"),
+        ("dev_shop", "pr420__silver"),
+        ("prod_shop", "pr42__silver"),
     ],
 )
 def test_preview_down_with_pr_refuses_anything_outside_that_pull_requests_schemas_in_dev(
     project: Path, ci: FakeWorkspace, outside: tuple[str, str]
 ):
-    ci.state = [("dev_sales", "pr42__silver"), outside]
+    ci.state = [("dev_shop", "pr42__silver"), outside]
 
     result = nsx(project, "preview", "down", "--pr", "42", "--json")
 
@@ -697,10 +699,10 @@ def test_databricks_accepts_a_pull_request_preview_target_apart_from_dev_and_peo
     pipelines = preview["resources"]["pipelines"]
     assert pipelines["sales_gold"]["name"] == "pr42__shop_sales_gold"
     assert pipelines["sales_gold"]["development"] is True
-    assert pipelines["sales_gold"]["configuration"]["schema_sales_silver"] == "pr42__silver"
+    assert pipelines["sales_gold"]["configuration"]["schema_shop_silver"] == "pr42__silver"
     [job] = preview["resources"]["jobs"].values()
     assert job["name"] == "pr42__shop_refresh"
-    schema = preview["resources"]["schemas"]["sales_silver"]
+    schema = preview["resources"]["schemas"]["shop_silver"]
     assert schema["properties"] == {"nimblestax.project": "shop", "nimblestax.pull_request": "42"}
     assert "nsx preview down --pr 42" in schema["comment"]
     assert preview["workspace"]["root_path"].endswith("/.bundle/shop/pull-requests/42")

@@ -242,7 +242,7 @@ def test_a_row_count_test_checks_its_minimum_and_maximum(
     assert (result.exit_code == 0) is passes, result.output
 
 
-REFERENCES_ORDERS = "  - references: {column: order_id, to: sales.silver.orders}\n"
+REFERENCES_ORDERS = "  - references: {column: order_id, to: shop.silver.orders}\n"
 
 
 def test_a_references_test_fails_on_values_missing_from_the_previews_own_table(
@@ -253,24 +253,24 @@ def test_a_references_test_fails_on_values_missing_from_the_previews_own_table(
 
     [message] = failures(nsx(project, "test", "--json"))
 
-    assert "`references(order_id, to: sales.silver.orders.order_id)`" in message
+    assert "`references(order_id, to: shop.silver.orders.order_id)`" in message
     assert "3 rows" in message and "7, 9" in message
     # The table it references is the one the preview built, not dev's.
     [(_, _, statement)] = workspace.queries
-    assert "dev_sales.u_bijil__silver.orders" in statement
+    assert "dev_shop.u_bijil__silver.orders" in statement
 
 
 def test_a_references_test_can_name_a_key_with_another_name(
     project: Path, workspace: FakeWorkspace
 ):
-    with_tests(project, "  - references: {column: order_id, to: sales.silver.orders, key: id}\n")
+    with_tests(project, "  - references: {column: order_id, to: shop.silver.orders, key: id}\n")
     workspace.measures[PREVIEW_FCT_ORDERS] = ["0", "[]"]
 
     result = nsx(project, "test", "--json")
 
     assert result.exit_code == 0, result.output
     assert json.loads(result.stdout)["result"]["tests"][0]["test"] == (
-        "references(order_id, to: sales.silver.orders.id)"
+        "references(order_id, to: shop.silver.orders.id)"
     )
 
 

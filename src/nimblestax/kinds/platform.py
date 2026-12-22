@@ -277,9 +277,16 @@ class Platform(BaseModel):
         min_length=1, description="Settings per Environment."
     )
     naming: Naming = Field(description="The Naming Style, and the model Layers.")
+    systems: list[Identifier] = Field(
+        default=[],
+        json_schema_extra={"uniqueItems": True},
+        description="The Source Systems, one folder each under `systems/`. Each holds Sources,"
+        " which land in its bronze and silver.",
+    )
     domains: list[Identifier] = Field(
         json_schema_extra={"uniqueItems": True},
-        description="The Domains, one folder each under `domains/`.",
+        description="The Domains, one folder each under `domains/`. Each holds Gold Models and"
+        " Seeds, in the model Layers.",
     )
     developers: str | None = Field(
         default=None,
@@ -298,6 +305,11 @@ class Platform(BaseModel):
     @classmethod
     def _roles_are_held(cls, environments: dict[str, Environment]) -> dict[str, Environment]:
         return _checked(environments)
+
+    @field_validator("systems")
+    @classmethod
+    def _systems_are_unique(cls, systems: list[str]) -> list[str]:
+        return unique(systems, "Source System")
 
     @field_validator("domains")
     @classmethod
@@ -364,6 +376,21 @@ class Platform(BaseModel):
     @property
     def model_layers(self) -> tuple[str, ...]:
         return tuple(self.naming.layers.models)
+
+    @property
+    def seed_layer(self) -> str:
+        """The model Layer every Seed lands in: the first by name, so it stays the same however
+        the list is ordered."""
+        return min(self.model_layers)
+
+    @property
+    def pairings(self) -> tuple[tuple[str, str], ...]:
+        """Each Source System or Domain with each Layer it has, which is each schema its tables
+        need: a Source System has the source Layers, and a Domain the model Layers."""
+        return (
+            *((system, layer) for system in self.systems for layer in self.source_layers),
+            *((domain, layer) for domain in self.domains for layer in self.model_layers),
+        )
 
 
 def _listed(domains: dict[str, str]) -> str:

@@ -13,7 +13,7 @@ from nimblestax.kinds import versions
 
 runner = CliRunner()
 
-SOURCE = "domains/sales/sources/orders.yaml"
+SOURCE = "systems/shop/sources/orders.yaml"
 MODEL = "domains/sales/models/gold/fct_orders.yaml"
 PLATFORM = "nimblestax.platform.yaml"
 MODELINE = "# yaml-language-server: $schema="

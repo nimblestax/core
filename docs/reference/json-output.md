@@ -22,8 +22,8 @@ Every `nsx` command but [`nsx databricks`](commands/databricks.md), which hands 
       "severity": "error",
       "file": "domains/sales/models/gold/fct_orders.sql",
       "line": null,
-      "message": "`sales.silver` has no table `ordrs`.",
-      "fix": "Add a Source in `domains/sales/sources/` or a Seed in `domains/sales/seeds/` called `ordrs`, or correct the name.",
+      "message": "`shop.silver` has no table `ordrs`.",
+      "fix": "Add a Source in `systems/shop/sources/` called `ordrs`, or correct the name.",
       "docs": "https://github.com/nimblestax/core/blob/main/docs/reference/json-output.md#rule-ids"
     }
   ]

@@ -9,6 +9,10 @@ from nimblestax.kinds.platform import PREVIEW
 from nimblestax.load.project import Project
 
 REFRESH_JOB = "refresh"
+
+# Each Source System's pipeline writes its bronze and silver, and each Domain's its model Layers.
+INGEST = "ingest"
+GOLD = "gold"
 PREVIEW_TARGET = PREVIEW
 
 # The labels on every schema a preview creates, naming the project and whose preview it is.
@@ -66,11 +70,12 @@ def render(project: Project, preview: Preview | None = None) -> str:
     platform = project.platform
     variables = list(names.settings(project, next(iter(platform.hosts))))
     pipelines = {}
+    for system in platform.systems:
+        if any(item.system == system for item in project.sources):
+            pipelines[f"{system}_ingest"] = _pipeline(project, system, INGEST)
     for domain in platform.domains:
-        if any(item.domain == domain for item in (*project.sources, *project.seeds)):
-            pipelines[f"{domain}_ingest"] = _pipeline(project, domain, "ingest")
-        if any(model.domain == domain for model in project.models):
-            pipelines[f"{domain}_gold"] = _pipeline(project, domain, "gold")
+        if any(item.domain == domain for item in (*project.seeds, *project.models)):
+            pipelines[f"{domain}_gold"] = _pipeline(project, domain, GOLD)
     upstream = _upstream(project, set(pipelines))
     tasks = [_task(pipeline, upstream.get(pipeline, [])) for pipeline in pipelines]
     targets = {env: _target(project, env) for env in platform.hosts}
@@ -171,8 +176,8 @@ def _preview_target(project: Project, preview: Preview, pipelines: dict) -> dict
 
 def _default_schema(project: Project, pipeline: str) -> str:
     """The key of a pipeline's default schema among the preview's schema resources."""
-    domain, group = pipeline.rsplit("_", 1)
-    return f"{domain}_{_default_layer(project, group)}".lower()
+    system_or_domain, group = pipeline.rsplit("_", 1)
+    return f"{system_or_domain}_{_default_layer(project, group)}".lower()
 
 
 def _default_layer(project: Project, group: str) -> str:
@@ -180,20 +185,20 @@ def _default_layer(project: Project, group: str) -> str:
     pipeline's default. Model Layers have no order, so the first by name keeps it the same
     however the list is ordered."""
     platform = project.platform
-    return platform.source_layers[0] if group == "ingest" else min(platform.model_layers)
+    return platform.source_layers[0] if group == INGEST else min(platform.model_layers)
 
 
-def _pipeline(project: Project, domain: str, group: str) -> dict:
+def _pipeline(project: Project, system_or_domain: str, group: str) -> dict:
     platform = project.platform
     layer = _default_layer(project, group)
     keys = names.settings(project, next(iter(platform.hosts)))
     return {
-        "name": _name(project, domain, group),
-        "catalog": f"${{var.{names.catalog_setting(domain, layer)}}}",
-        "schema": f"${{var.{names.schema_setting(domain, layer)}}}",
+        "name": _name(project, system_or_domain, group),
+        "catalog": f"${{var.{names.catalog_setting(system_or_domain, layer)}}}",
+        "schema": f"${{var.{names.schema_setting(system_or_domain, layer)}}}",
         "serverless": True,
         "channel": "CURRENT",
-        "libraries": [{"glob": {"include": f"src/{domain}/{group}/**"}}],
+        "libraries": [{"glob": {"include": f"src/{system_or_domain}/{group}/**"}}],
         "configuration": {**{key: f"${{var.{key}}}" for key in keys}, **UPDATE_RETRIES},
     }
 
@@ -201,13 +206,17 @@ def _pipeline(project: Project, domain: str, group: str) -> dict:
 def _upstream(project: Project, pipelines: set[str]) -> dict[str, list[str]]:
     """The pipelines each gold pipeline reads from, so its task waits only for those.
 
-    Ingest pipelines read only files, so they wait for nothing. Silver comes from its Domain's
-    ingest pipeline, and gold of another Domain, which can only be the Shared Domain's, from its
-    gold pipeline.
+    Ingest pipelines read only files, so they wait for nothing. Silver comes from its Source
+    System's ingest pipeline, and gold of another Domain, which can only be the Shared Domain's,
+    from its gold pipeline.
     """
-    source_layers = {layer.lower() for layer in project.platform.source_layers}
-    # Logical Names are lowercase, and pipelines are keyed by the Domain as the contract writes it.
-    domains = {domain.lower(): domain for domain in project.platform.domains}
+    platform = project.platform
+    source_layers = {layer.lower() for layer in platform.source_layers}
+    # Logical Names are lowercase, and pipelines are keyed by each name as the contract writes it.
+    written = {
+        INGEST: {system.lower(): system for system in platform.systems},
+        GOLD: {domain.lower(): domain for domain in platform.domains},
+    }
     upstream: dict[str, list[str]] = {}
     for model in project.models:
         try:
@@ -218,8 +227,9 @@ def _upstream(project: Project, pipelines: set[str]) -> dict[str, list[str]]:
         needed = upstream.setdefault(reader, [])
         tables = (names.table_named(project.platform, written) for written in reads)
         for read in sorted((table for table in tables if table), key=str):
-            group = "ingest" if read.layer in source_layers else "gold"
-            pipeline = f"{domains.get(read.domain, read.domain)}_{group}"
+            group = INGEST if read.layer in source_layers else GOLD
+            name = written[group].get(read.system_or_domain, read.system_or_domain)
+            pipeline = f"{name}_{group}"
             if pipeline in pipelines and pipeline != reader and pipeline not in needed:
                 needed.append(pipeline)
     return upstream

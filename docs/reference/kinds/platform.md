@@ -24,10 +24,11 @@ A file with `kind: platform`, at version 1. `nsx schema platform` prints the sam
 | `environments.<name>.schedule.paused` | boolean | no | `null` | Whether the schedule is paused. Left out, it runs in the Production Environment and is paused everywhere else. |
 | `environments.<name>.warehouse` | string | no | `null` | The ID of the SQL warehouse `nsx test` runs Tests on. Read from the Development Environment, whose workspace holds every Preview Environment. Left out, Nimblestax uses the only warehouse you can see there. |
 | `naming` | object | yes |  | The Naming Style, and the model Layers. |
-| `naming.style` | one of `system-and-domain-catalogs`, `layer-catalogs`, `environment-catalogs` | yes |  | Where tables live, and so how a Logical Name is written: under `system-and-domain-catalogs`, `sales.silver.orders` is `prod_sales.silver.orders` in prod; under `layer-catalogs`, `silver.sales.orders` is `prod_silver.sales.orders` in prod; under `environment-catalogs`, `sales_silver.orders` is `prod.sales_silver.orders` in prod. |
+| `naming.style` | one of `system-and-domain-catalogs`, `layer-catalogs`, `environment-catalogs` | yes |  | Where tables live, and so how a Logical Name is written: under `system-and-domain-catalogs`, `salesforce.silver.accounts` is `prod_salesforce.silver.accounts` in prod; under `layer-catalogs`, `silver.salesforce.accounts` is `prod_silver.salesforce.accounts` in prod; under `environment-catalogs`, `salesforce_silver.accounts` is `prod.salesforce_silver.accounts` in prod. |
 | `naming.layers` | object | yes |  | The model Layers. |
 | `naming.layers.models` | list of string | yes |  | One or more model Layers, in any order. Each is a folder under `models/`. |
-| `domains` | list of string | yes |  | The Domains, one folder each under `domains/`. |
+| `systems` | list of string | no | `[]` | The Source Systems, one folder each under `systems/`. Each holds Sources, which land in its bronze and silver. |
+| `domains` | list of string | yes |  | The Domains, one folder each under `domains/`. Each holds Gold Models and Seeds, in the model Layers. |
 | `developers` | string | no | `null` | The group whose members deploy their own Preview Environments into the Development Environment's catalogs. `nsx validate --platform` checks it holds `USE CATALOG`, `USE SCHEMA`, `CREATE SCHEMA` and `READ VOLUME` on them. Left out, nothing is checked. |
 | `tests` | object | no |  | How `nsx test` runs Tests on a Preview Environment. |
 | `tests.concurrency` | integer | no | `4` | How many Tests run at once on the SQL warehouse. `1` runs them one after another. A small warehouse queues what it can't run, so more than it handles only waits. |

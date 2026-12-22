@@ -158,8 +158,12 @@ def test_a_contract_is_upgraded_to_the_latest_version_when_there_is_one(project:
     assert upgraded == PlatformV2(kind="platform", version=2, project=name)
 
 
-def test_a_project_with_no_domains_compiles_to_a_package_with_no_pipelines(project: Path):
+def test_a_project_with_no_source_systems_or_domains_compiles_to_a_package_with_no_pipelines(
+    project: Path,
+):
+    edit(project, "systems:\n  - shop\n", "systems: []\n")
     edit(project, "domains:\n  - sales\n", "domains: []\n")
+    shutil.rmtree(project / "systems")
     shutil.rmtree(project / "domains")
 
     result = nsx(project, "compile")

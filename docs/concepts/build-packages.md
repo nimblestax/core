@@ -20,15 +20,15 @@ build/
     ├── finance/gold/fct_revenue.sql
     ├── sales/gold/dim_product_prices.sql
     ├── sales/gold/fct_orders.sql
-    ├── sales/ingest/customers.sql
-    ├── sales/ingest/orders.sql
-    ├── sales/ingest/product_prices.sql
-    ├── sales/ingest/regions.sql
+    ├── sales/gold/regions.sql
     ├── shared/gold/dim_customers.sql
-    └── shared/gold/dim_date.sql
+    ├── shared/gold/dim_date.sql
+    ├── shopify/ingest/customers.sql
+    ├── square/ingest/orders.sql
+    └── square/ingest/product_prices.sql
 ```
 
-- **The SQL** names tables through placeholders, such as `${catalog_sales_silver}`, never real catalogs. So one copy works in every environment. `nsx compile --env dev` prints it with real names.
+- **The SQL** names tables through placeholders, such as `${catalog_square_silver}`, never real catalogs. So one copy works in every environment. `nsx compile --env dev` prints it with real names.
 - **`databricks.yaml`** gives the placeholders their values, under one target per environment.
 - **`nimblestax.package.json`** records the commit the package was built from, the Nimblestax version that built it, a checksum of each file and one for the whole package, and each table the package writes.
 
@@ -42,7 +42,7 @@ build/
     "src/finance/gold/fct_revenue.sql": "sha256:c4d7944f…"
   },
   "tables": {
-    "sales.silver.orders": {"type": "streaming_table", "file": "src/sales/ingest/orders.sql"}
+    "square.silver.orders": {"type": "streaming_table", "file": "src/square/ingest/orders.sql"}
   }
 }
 ```

@@ -9,18 +9,17 @@ An expectation can see only its own row. A rule about a whole table, such as no 
 
 In Kettle, the tea shop that `nsx init --example kettle` writes, every customer needs an email:
 
-```yaml title="domains/sales/sources/customers.yaml"
+```yaml title="systems/shopify/sources/customers.yaml"
 # yaml-language-server: $schema=../../../.nimblestax/schemas/source.v1.json
 kind: source
 version: 1
-path: /Volumes/{env}_sales/bronze/landing/customers
+path: /Volumes/{env}_shopify/bronze/landing/customers
 format: json
 silver:
   keys: [customer_id]
   sequence_by: updated_at
   scd: 2
   delete_when: operation = 'DELETE'
-  export: true
   expectations:
     - name: has_email
       expect: email IS NOT NULL

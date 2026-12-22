@@ -45,17 +45,18 @@ def require_project(root: Path) -> None:
 
 def write_project(root: Path, host: str, ci: str, naming_style: str) -> None:
     name = re.sub(r"\W+", "_", root.resolve().name).strip("_").lower()
-    # The starter Source reads a volume in the sales Domain's bronze, wherever the style puts it.
-    catalog, schema = names.real_names(naming_style, "{env}", "sales", "bronze")
+    # The starter Source reads a volume in the shop Source System's bronze, wherever the style
+    # puts it.
+    catalog, schema = names.real_names(naming_style, "{env}", "shop", "bronze")
     path = f"/Volumes/{catalog}/{schema}/landing/orders"
     # Every style, so the comment stays true whichever one the file names.
     styles = "\n".join(
-        f"  #   {style:<28}{real:<28}written {logical}"
+        f"  #   {style:<28}{real:<33}written {logical}"
         for style in names.NAMING_STYLES
         for logical, real in [names.example(style)]
     )
     # The starter Gold Model reads the starter Source's silver by its Logical Name in this style.
-    orders = names.logical_name(naming_style, names.Table("sales", "silver", "orders"))
+    orders = names.logical_name(naming_style, names.Table("shop", "silver", "orders"))
     values = {
         "host": host,
         "name": name,

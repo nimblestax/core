@@ -21,26 +21,33 @@ def generated_files(project: Project) -> dict[Path, str]:
     files: dict[Path, str] = {}
     bronze_layer, silver_layer = project.platform.source_layers
     for item in project.sources:
-        bronze = names.placeholders(Table(item.domain, bronze_layer, item.name))
-        silver = names.placeholders(Table(item.domain, silver_layer, item.name))
-        quarantine = names.placeholders(Table(item.domain, silver_layer, item.quarantine))
-        path = Path("src") / item.domain / "ingest" / f"{item.name}.sql"
-        files[path] = source.generate(
+        bronze = names.placeholders(Table(item.system, bronze_layer, item.name))
+        silver = names.placeholders(Table(item.system, silver_layer, item.name))
+        quarantine = names.placeholders(Table(item.system, silver_layer, item.quarantine))
+        files[_ingest_file(item)] = source.generate(
             item, names.path_placeholder(item), bronze, silver, quarantine
         )
     for item in project.seeds:
-        target = names.placeholders(Table(item.domain, silver_layer, item.name))
-        files[Path("src") / item.domain / "ingest" / f"{item.name}.sql"] = seed.generate(
-            item, target
-        )
+        target = names.placeholders(Table(item.domain, project.platform.seed_layer, item.name))
+        files[_gold_file(item)] = seed.generate(item, target)
     for item in project.models:
         layer = item.layer
         target = names.placeholders(Table(item.domain, layer, item.name))
-        path = Path("src") / item.domain / "gold" / f"{item.name}.sql"
+        path = _gold_file(item)
         query = sql.escape_placeholders(item.query)
         rewritten = sql.rewrite(query, lambda written: _placeholders(project, written))
         files[path] = model.generate(item, target, rewritten, sql.streams(item.query))
     return files
+
+
+def _ingest_file(item: source.Source) -> Path:
+    """A Source's generated file, in its Source System's ingest pipeline."""
+    return Path("src") / item.system / bundle.INGEST / f"{item.name}.sql"
+
+
+def _gold_file(item: seed.Seed | model.Model) -> Path:
+    """A Seed's or Gold Model's generated file, in its Domain's gold pipeline."""
+    return Path("src") / item.domain / bundle.GOLD / f"{item.name}.sql"
 
 
 def _placeholders(project: Project, written: sql.Written) -> str | None:
@@ -69,17 +76,18 @@ def tables(project: Project) -> dict[str, dict]:
         }
 
     for item in project.sources:
-        path = Path("src") / item.domain / "ingest" / f"{item.name}.sql"
-        add(Table(item.domain, bronze_layer, item.name), STREAMING_TABLE, path, files[path])
-        add(Table(item.domain, silver_layer, item.name), STREAMING_TABLE, path, files[path])
+        path = _ingest_file(item)
+        add(Table(item.system, bronze_layer, item.name), STREAMING_TABLE, path, files[path])
+        add(Table(item.system, silver_layer, item.name), STREAMING_TABLE, path, files[path])
         if item.silver.quarantining:
-            quarantine = Table(item.domain, silver_layer, item.quarantine)
+            quarantine = Table(item.system, silver_layer, item.quarantine)
             add(quarantine, STREAMING_TABLE, path, files[path])
     for item in project.seeds:
-        path = Path("src") / item.domain / "ingest" / f"{item.name}.sql"
-        add(Table(item.domain, silver_layer, item.name), MATERIALIZED_VIEW, path, files[path])
+        path = _gold_file(item)
+        seeded = Table(item.domain, project.platform.seed_layer, item.name)
+        add(seeded, MATERIALIZED_VIEW, path, files[path])
     for item in project.models:
-        path = Path("src") / item.domain / "gold" / f"{item.name}.sql"
+        path = _gold_file(item)
         kind = STREAMING_TABLE if sql.streams(item.query) else MATERIALIZED_VIEW
         named = sql.columns(item.query)
         more = {"columns": {c: _checksum(made) for c, made in named.items()}} if named else {}

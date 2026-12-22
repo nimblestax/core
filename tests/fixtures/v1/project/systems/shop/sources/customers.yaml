@@ -1,0 +1,4 @@
+kind: source
+version: 1
+path: /Volumes/{env}_shop/bronze/landing/customers/*.csv
+format: csv

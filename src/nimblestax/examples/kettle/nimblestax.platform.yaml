@@ -7,15 +7,18 @@ environments:
     host: https://your-workspace.cloud.databricks.com
     role: development
 naming:
-  # Where tables live, and how you write a table's name. The sales Domain's silver orders
-  # in prod, under each Naming Style:
-  #   system-and-domain-catalogs  prod_sales.silver.orders    written sales.silver.orders
-  #   layer-catalogs              prod_silver.sales.orders    written silver.sales.orders
-  #   environment-catalogs        prod.sales_silver.orders    written sales_silver.orders
+  # Where tables live, and how you write a table's name. The salesforce Source System's silver
+  # accounts in prod, under each Naming Style:
+  #   system-and-domain-catalogs  prod_salesforce.silver.accounts  written salesforce.silver.accounts
+  #   layer-catalogs              prod_silver.salesforce.accounts  written silver.salesforce.accounts
+  #   environment-catalogs        prod.salesforce_silver.accounts  written salesforce_silver.accounts
   # How names resolve in each Environment: https://nimblestax.com/docs/concepts/naming
   style: system-and-domain-catalogs
   layers:
     models: [gold]
+systems:
+  - square
+  - shopify
 domains:
   - sales
   - finance

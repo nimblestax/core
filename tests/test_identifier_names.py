@@ -12,8 +12,8 @@ from nimblestax.cli import app
 
 runner = CliRunner()
 
-SOURCES = "domains/sales/sources"
-STARTER_PATH = "path: /Volumes/{env}_sales/bronze/landing/orders\n"
+SOURCES = "systems/shop/sources"
+STARTER_PATH = "path: /Volumes/{env}_shop/bronze/landing/orders\n"
 
 
 def nsx(project: Path, *args: str):
@@ -91,10 +91,10 @@ def test_a_domain_that_isnt_an_identifier_fails_with_nsx106(project: Path, domai
 @pytest.mark.parametrize(
     "path",
     [
-        "/Volumes/dev_sales/landing/o'rders",
-        "/Volumes/dev_sales/landing/back\\slash\\",
-        "/Volumes/dev_sales/landing/${price}",
-        "/Volumes/dev_sales/landing/o'r\\d${x}${",
+        "/Volumes/dev_shop/landing/o'rders",
+        "/Volumes/dev_shop/landing/back\\slash\\",
+        "/Volumes/dev_shop/landing/${price}",
+        "/Volumes/dev_shop/landing/o'r\\d${x}${",
     ],
 )
 def test_a_path_compiles_to_a_read_files_literal_of_the_same_value(project: Path, path: str):

@@ -14,8 +14,8 @@ from nimblestax.deploy import pinned_cli
 
 runner = CliRunner()
 
-SOURCE = "domains/sales/sources/orders.yaml"
-STARTER_PATH = "path: /Volumes/{env}_sales/bronze/landing/orders\n"
+SOURCE = "systems/shop/sources/orders.yaml"
+STARTER_PATH = "path: /Volumes/{env}_shop/bronze/landing/orders\n"
 
 
 def nsx(project: Path, *args: str):
@@ -47,23 +47,23 @@ def declare_path(project: Path, line: str) -> None:
 def package(project: Path) -> tuple[str, dict]:
     result = nsx(project, "compile")
     assert result.exit_code == 0, result.output
-    code = (project / "build/src/sales/ingest/orders.sql").read_text()
+    code = (project / "build/src/shop/ingest/orders.sql").read_text()
     return code, yaml.safe_load((project / "build/databricks.yaml").read_text())
 
 
 def path_setting_per_target(bundle: dict) -> dict[str, str]:
-    return {env: t["variables"]["path_sales__orders"] for env, t in bundle["targets"].items()}
+    return {env: t["variables"]["path_shop__orders"] for env, t in bundle["targets"].items()}
 
 
 def test_a_path_naming_env_compiles_to_one_file_with_a_setting_for_each_target(project: Path):
     code, bundle = package(project)
 
-    assert "read_files('${path_sales__orders}', format => 'json')" in code
-    assert [f.name for f in (project / "build/src/sales/ingest").iterdir()] == ["orders.sql"]
+    assert "read_files('${path_shop__orders}', format => 'json')" in code
+    assert [f.name for f in (project / "build/src/shop/ingest").iterdir()] == ["orders.sql"]
     assert path_setting_per_target(bundle) == {
-        "dev": "/Volumes/dev_sales/bronze/landing/orders",
-        "test": "/Volumes/test_sales/bronze/landing/orders",
-        "prod": "/Volumes/prod_sales/bronze/landing/orders",
+        "dev": "/Volumes/dev_shop/bronze/landing/orders",
+        "test": "/Volumes/test_shop/bronze/landing/orders",
+        "prod": "/Volumes/prod_shop/bronze/landing/orders",
     }
 
 
@@ -88,19 +88,19 @@ def test_env_can_sit_anywhere_in_a_cloud_path(project: Path):
 
 
 def test_only_env_is_replaced_so_a_glob_keeps_its_braces(project: Path):
-    declare_path(project, "path: /Volumes/{env}_sales/landing/{2024,2025}/orders\n")
+    declare_path(project, "path: /Volumes/{env}_shop/landing/{2024,2025}/orders\n")
 
     _, bundle = package(project)
 
     assert (
-        path_setting_per_target(bundle)["test"] == "/Volumes/test_sales/landing/{2024,2025}/orders"
+        path_setting_per_target(bundle)["test"] == "/Volumes/test_shop/landing/{2024,2025}/orders"
     )
 
 
 def test_changing_a_path_changes_settings_and_leaves_generated_code_byte_identical(project: Path):
     code_before, settings_before = package(project)
 
-    declare_path(project, "path: /Volumes/{env}_sales/bronze/elsewhere/orders\n")
+    declare_path(project, "path: /Volumes/{env}_shop/bronze/elsewhere/orders\n")
     code_after, settings_after = package(project)
 
     assert code_after == code_before
@@ -112,7 +112,7 @@ def test_compile_for_an_environment_prints_that_environments_path(project: Path,
     result = nsx(project, "compile", "--env", env)
 
     assert result.exit_code == 0, result.output
-    assert f"read_files('/Volumes/{env}_sales/bronze/landing/orders'" in result.stdout
+    assert f"read_files('/Volumes/{env}_shop/bronze/landing/orders'" in result.stdout
     assert "${" not in result.stdout
     assert "{env}" not in result.stdout
 
@@ -132,20 +132,20 @@ def test_anything_but_one_non_empty_value_fails_against_the_schema(project: Path
 
 def test_two_sources_whose_names_join_alike_keep_separate_settings(project: Path):
     contract = project / "nimblestax.platform.yaml"
-    contract.write_text(contract.read_text().replace("- sales\n", "- sales\n- sales_eu\n"))
-    (project / "domains/sales_eu/sources").mkdir(parents=True)
-    (project / "domains/sales_eu/sources/orders.yaml").write_text(
+    contract.write_text(contract.read_text().replace("- shop\n", "- shop\n- shop_eu\n"))
+    (project / "systems/shop_eu/sources").mkdir(parents=True)
+    (project / "systems/shop_eu/sources/orders.yaml").write_text(
         "kind: source\nversion: 1\npath: /one\nformat: json\n"
     )
-    (project / "domains/sales/sources/eu_orders.yaml").write_text(
+    (project / "systems/shop/sources/eu_orders.yaml").write_text(
         "kind: source\nversion: 1\npath: /two\nformat: json\n"
     )
 
     _, bundle = package(project)
 
     settings = bundle["targets"]["prod"]["variables"]
-    assert settings["path_sales_eu__orders"] == "/one"
-    assert settings["path_sales__eu_orders"] == "/two"
+    assert settings["path_shop_eu__orders"] == "/one"
+    assert settings["path_shop__eu_orders"] == "/two"
 
 
 def test_every_target_passes_its_own_path_to_the_pipeline(tmp_path: Path, stub_workspace: str):
@@ -169,7 +169,7 @@ def test_every_target_passes_its_own_path_to_the_pipeline(tmp_path: Path, stub_w
     )
 
     assert validated.returncode == 0, validated.stderr
-    pipeline = json.loads(validated.stdout)["resources"]["pipelines"]["sales_ingest"]
-    assert pipeline["configuration"]["path_sales__orders"] == (
-        "/Volumes/prod_sales/bronze/landing/orders"
+    pipeline = json.loads(validated.stdout)["resources"]["pipelines"]["shop_ingest"]
+    assert pipeline["configuration"]["path_shop__orders"] == (
+        "/Volumes/prod_shop/bronze/landing/orders"
     )

@@ -30,7 +30,7 @@ def project(tmp_path: Path) -> Path:
 
 def test_validate_prints_an_envelope_with_the_rule_id_and_exits_1(project: Path):
     (project / "domains/sales/models/gold/fct_orders.sql").write_text(
-        "SELECT * FROM sales.silver.nope"
+        "SELECT * FROM shop.silver.nope"
     )
 
     result = nsx(project, "validate", "--json")
@@ -63,8 +63,8 @@ def test_validate_prints_an_envelope_with_the_rule_id_and_exits_1(project: Path)
             {
                 "project": "kettle",
                 "naming_style": "system-and-domain-catalogs",
-                "catalogs": ["dev_sales"],
-                "schemas": ["dev_sales.bronze", "dev_sales.silver", "dev_sales.gold"],
+                "catalogs": ["dev_shop", "dev_sales"],
+                "schemas": ["dev_shop.bronze", "dev_shop.silver", "dev_sales.gold"],
                 "skills": [
                     ".agents/skills/nimblestax-add-model",
                     ".claude/skills/nimblestax-add-model",
@@ -72,7 +72,7 @@ def test_validate_prints_an_envelope_with_the_rule_id_and_exits_1(project: Path)
                     ".claude/skills/nimblestax-add-source",
                 ],
                 "skills_left_alone": [],
-                "volumes": ["dev_sales.bronze.landing"],
+                "volumes": ["dev_shop.bronze.landing"],
                 "example": None,
                 "uploads": [],
             },
@@ -240,7 +240,7 @@ def test_a_crash_keeps_the_exit_code_contract(tmp_path: Path, as_json: bool):
 
 def test_a_project_problem_without_json_stays_text_for_a_person(project: Path):
     (project / "domains/sales/models/gold/fct_orders.sql").write_text(
-        "SELECT * FROM sales.silver.nope"
+        "SELECT * FROM shop.silver.nope"
     )
 
     result = nsx(project, "validate")
@@ -285,6 +285,7 @@ REGISTERED_RULES = {
     "NSX132": "environment-name-not-an-identifier",
     "NSX133": "reserved-environment-name",
     "NSX134": "domain-named-like-a-layer",
+    "NSX135": "source-in-a-domain",
     "NSX201": "unresolved-logical-name",
     "NSX202": "duplicate-table",
     "NSX203": "unparseable-sql",
@@ -369,7 +370,7 @@ def replacing(file: str, old: str, new: str) -> Callable[[Path], None]:
     return change
 
 
-SOURCE = "domains/sales/sources/orders.yaml"
+SOURCE = "systems/shop/sources/orders.yaml"
 PLATFORM = "nimblestax.platform.yaml"
 MODEL = "domains/sales/models/gold/fct_orders"
 
@@ -456,27 +457,31 @@ INVALID_PROJECTS = {
         PLATFORM, "    role: development\n", "    role: development\n  preview: {}\n"
     ),
     "NSX134": replacing(PLATFORM, "  - sales\n", "  - sales\n  - gold\n"),
+    "NSX135": lambda project: (
+        (project / "domains/sales/sources").mkdir(),
+        (project / "domains/sales/sources/refunds.yaml").write_text((project / SOURCE).read_text()),
+    ),
     "NSX201": lambda project: (project / f"{MODEL}.sql").write_text("SELECT * FROM a.b.c"),
-    "NSX202": seed("code: STRING", "code\nAU\n", name="orders"),
+    "NSX202": seed("code: STRING", "code\nAU\n", name="fct_orders"),
     "NSX203": lambda project: (project / f"{MODEL}.sql").write_text("SELECT FROM WHERE"),
     "NSX204": lambda project: (project / f"{MODEL}.sql").write_text(
         "SELECT * FROM IDENTIFIER(:table)"
     ),
     "NSX205": lambda project: (project / f"{MODEL}.sql").write_text(
-        "SELECT * FROM dev_sales.silver.orders"
+        "SELECT * FROM dev_shop.silver.orders"
     ),
     "NSX206": lambda project: (project / f"{MODEL}.sql").write_text(
         "SELECT * FROM read_files('/Volumes/x')"
     ),
     "NSX207": lambda project: (project / f"{MODEL}.sql").write_text(
-        "SELECT r'${env}' AS x FROM sales.silver.orders"
+        "SELECT r'${env}' AS x FROM shop.silver.orders"
     ),
     "NSX208": lambda project: (project / f"{MODEL}.sql").write_text(
         "SELECT * FROM sales.gold.fct_orders"
     ),
     "NSX209": lambda project: read_a_domains_gold_from_shared(project),
     "NSX210": lambda project: (project / f"{MODEL}.sql").write_text(
-        "SELECT * FROM sales.bronze.orders"
+        "SELECT * FROM shop.bronze.orders"
     ),
     "NSX211": lambda project: (
         replacing(
@@ -484,11 +489,11 @@ INVALID_PROJECTS = {
             "format: json\n",
             "format: json\nsilver:\n  keys: [order_id]\n  sequence_by: updated_at\n",
         )(project),
-        (project / f"{MODEL}.sql").write_text("SELECT * FROM STREAM(sales.silver.orders)"),
+        (project / f"{MODEL}.sql").write_text("SELECT * FROM STREAM(shop.silver.orders)"),
     ),
     "NSX212": lambda project: (
         seed("code: STRING", "code\nAU\n")(project),
-        (project / f"{MODEL}.sql").write_text("SELECT * FROM STREAM(sales.silver.countries)"),
+        (project / f"{MODEL}.sql").write_text("SELECT * FROM STREAM(sales.gold.countries)"),
     ),
     "NSX213": replacing(
         f"{MODEL}.yaml",
@@ -496,7 +501,7 @@ INVALID_PROJECTS = {
         "sql: fct_orders.sql\ntests:\n  - references: {column: id, to: sales.gold.nope}\n",
     ),
     "NSX214": lambda project: (
-        (project / f"{MODEL}.sql").write_text("SELECT * FROM silver.sales.orders")
+        (project / f"{MODEL}.sql").write_text("SELECT * FROM silver.shop.orders")
     ),
 }
 

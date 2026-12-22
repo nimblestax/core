@@ -7,12 +7,14 @@ environments:
     host: {host}
     role: development
 naming:
-  # Where tables live, and how you write a table's name. The sales Domain's silver orders
-  # in prod, under each Naming Style:
+  # Where tables live, and how you write a table's name. The salesforce Source System's silver
+  # accounts in prod, under each Naming Style:
 {styles}
   # How names resolve in each Environment: https://nimblestax.com/docs/concepts/naming
   style: {style}
   layers:
     models: [gold]
+systems:
+  - shop
 domains:
   - sales

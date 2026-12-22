@@ -9,7 +9,7 @@ metadata:
 # Add a Source
 
 1. Run `nsx schema source` for the fields the installed Nimblestax accepts. Take field names and values from its output, not from memory.
-2. Write `domains/<domain>/sources/<name>.yaml` with `kind: source` and the `version` the schema names. `<domain>` must be listed under `domains` in `nimblestax.platform.yaml`.
+2. Write `systems/<system>/sources/<name>.yaml` with `kind: source` and the `version` the schema names, where `<system>` is the Source System the data comes from. `<system>` must be listed under `systems` in `nimblestax.platform.yaml`. A Source never goes under `domains/`.
 3. Run `nsx validate --json`. For each diagnostic, apply its `fix`, then run it again until it reports none.
 4. Run `nsx compile --env dev` and read the SQL Nimblestax generates for the Source.
 

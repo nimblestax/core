@@ -11,9 +11,9 @@ from nimblestax.kinds.source import _delete_when
 
 runner = CliRunner()
 
-SOURCE = "domains/sales/sources/orders.yaml"
-BRONZE_TABLE = "${catalog_sales_bronze}.${schema_sales_bronze}.orders"
-SILVER_TABLE = "${catalog_sales_silver}.${schema_sales_silver}.orders"
+SOURCE = "systems/shop/sources/orders.yaml"
+BRONZE_TABLE = "${catalog_shop_bronze}.${schema_shop_bronze}.orders"
+SILVER_TABLE = "${catalog_shop_silver}.${schema_shop_silver}.orders"
 
 
 def nsx(project: Path, *args: str):
@@ -40,7 +40,7 @@ def failures(project: Path) -> list[dict]:
 def generated(project: Path) -> str:
     result = nsx(project, "compile")
     assert result.exit_code == 0, result.output
-    return (project / "build/src/sales/ingest/orders.sql").read_text()
+    return (project / "build/src/shop/ingest/orders.sql").read_text()
 
 
 def test_keys_sequence_by_and_scd_2_generate_an_auto_cdc_flow_from_bronze(project: Path):
@@ -163,8 +163,8 @@ def test_compile_for_an_environment_shows_the_upsert_in_runnable_sql(project: Pa
     result = nsx(project, "compile", "--env", "dev")
 
     assert result.exit_code == 0, result.output
-    assert "AUTO CDC INTO dev_sales.silver.orders\n" in result.stdout
-    assert "FROM STREAM(dev_sales.bronze.orders)\n" in result.stdout
+    assert "AUTO CDC INTO dev_shop.silver.orders\n" in result.stdout
+    assert "FROM STREAM(dev_shop.bronze.orders)\n" in result.stdout
     assert "${" not in result.stdout
 
 

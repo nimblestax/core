@@ -18,7 +18,7 @@ def nsx(project: Path, *args: str):
 
 @pytest.fixture
 def project(tmp_path: Path) -> Path:
-    """The project `nsx init` writes, which has append silver `sales.silver.orders`."""
+    """The project `nsx init` writes, which has append silver `shop.silver.orders`."""
     assert runner.invoke(app, ["init", str(tmp_path)]).exit_code == 0
     return tmp_path
 
@@ -40,8 +40,8 @@ def compiled(project: Path) -> str:
 
 
 def test_a_gold_model_reading_a_stream_compiles_to_a_streaming_table(project: Path):
-    write_model(project, "fct_events", "SELECT * FROM STREAM(sales.silver.orders)")
-    write_model(project, "fct_totals", "SELECT * FROM sales.silver.orders")
+    write_model(project, "fct_events", "SELECT * FROM STREAM(shop.silver.orders)")
+    write_model(project, "fct_totals", "SELECT * FROM shop.silver.orders")
 
     code = compiled(project)
 
@@ -71,7 +71,7 @@ def write_seed(project: Path) -> None:
 
 def test_a_stream_of_a_seed_fails(project: Path):
     write_seed(project)
-    file = write_model(project, "fct_countries", "SELECT *\nFROM STREAM(sales.silver.countries)")
+    file = write_model(project, "fct_countries", "SELECT *\nFROM STREAM(sales.gold.countries)")
 
     [failure] = failures(project)
 
@@ -79,12 +79,12 @@ def test_a_stream_of_a_seed_fails(project: Path):
     assert failure["name"] == "stream-of-materialized-view"
     assert failure["file"] == file
     assert failure["line"] == 2
-    assert "sales.silver.countries" in failure["message"]
+    assert "sales.gold.countries" in failure["message"]
     assert "STREAM" in failure["fix"]
 
 
 def test_a_stream_of_a_gold_model_that_doesnt_stream_fails(project: Path):
-    write_model(project, "fct_orders", "SELECT * FROM sales.silver.orders")
+    write_model(project, "fct_orders", "SELECT * FROM shop.silver.orders")
     write_model(project, "fct_late", "SELECT * FROM STREAM(sales.gold.fct_orders)")
 
     [failure] = failures(project)
@@ -94,7 +94,7 @@ def test_a_stream_of_a_gold_model_that_doesnt_stream_fails(project: Path):
 
 
 def test_a_stream_of_a_gold_model_that_streams_passes(project: Path):
-    write_model(project, "fct_orders", "SELECT * FROM STREAM(sales.silver.orders)")
+    write_model(project, "fct_orders", "SELECT * FROM STREAM(shop.silver.orders)")
     write_model(project, "fct_late", "SELECT * FROM STREAM(sales.gold.fct_orders)")
 
     assert_passes(project)
@@ -102,12 +102,12 @@ def test_a_stream_of_a_gold_model_that_streams_passes(project: Path):
 
 
 def test_a_stream_of_a_quarantine_table_passes(project: Path):
-    source = project / "domains/sales/sources/orders.yaml"
+    source = project / "systems/shop/sources/orders.yaml"
     source.write_text(
         source.read_text()
         + "silver:\n  expectations:\n    - name: has_id\n      expect: id IS NOT NULL\n"
     )
-    write_model(project, "fct_rejected", "SELECT * FROM STREAM(sales.silver.orders_quarantine)")
+    write_model(project, "fct_rejected", "SELECT * FROM STREAM(shop.silver.orders_quarantine)")
 
     assert_passes(project)
 
@@ -117,8 +117,8 @@ def test_a_stream_static_join_is_a_streaming_table(project: Path):
     write_model(
         project,
         "fct_events",
-        "SELECT * FROM STREAM(sales.silver.orders) AS o\n"
-        "JOIN sales.silver.countries AS c ON o.country = c.code",
+        "SELECT * FROM STREAM(shop.silver.orders) AS o\n"
+        "JOIN sales.gold.countries AS c ON o.country = c.code",
     )
 
     assert_passes(project)
